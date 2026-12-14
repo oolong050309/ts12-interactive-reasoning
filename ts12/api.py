@@ -1,0 +1,212 @@
+"""Inference adapter with bounded, process-local review sessions. No training on requests."""
+import copy
+import hashlib
+import json
+import os
+from pathlib import Path
+import secrets
+import sys
+import threading
+import time
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+
+DELIVERY = Path(__file__).resolve().parents[1] / "delivery"
+PROJECT = DELIVERY / "project"
+PILOT = PROJECT / "runs" / "pilot"
+# The original experiment is intentionally preserved with its flat module layout.
+sys.path[:0] = [str(PROJECT), str(DELIVERY)]
+from common import REVIEW, conversation, invalid_constant, unique_object  # noqa: E402
+from check_evidence import verify_answer  # noqa: E402
+
+BASE = "Qwen/Qwen2.5-7B-Instruct"
+ADAPTERS = ("sft", "round-2")
+MAX_TURNS = 8
+
+
+class Problem(Exception):
+    def __init__(self, status, code, message):
+        super().__init__(message)
+        self.status, self.code = status, code
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def example():
+    return {
+        "analyze": read(PROJECT / "examples/flip-initial.json"),
+        "review": {
+            "add": ["正式订正：前序飞机晚到累计延误93分钟。"],
+            "feedback": "请依据正式订正核对前序飞机晚到，并更新首位原因。",
+        },
+    }
+
+
+def need(ok, description):
+    if not ok:
+        raise Problem(422, "invalid_input", description)
+
+
+def text_field(value, name, limit):
+    need(isinstance(value, str) and 0 < len(value) <= limit and value.strip(),
+         f"{name} 必须是 1 到 {limit} 个字符的非空文本")
+    need(not any(0xD800 <= ord(c) <= 0xDFFF for c in value), "文本中有无效字符")
+    return value.strip()
+
+
+def records_field(value, minimum):
+    need(isinstance(value, list) and minimum <= len(value) <= 32,
+         f"材料须为包含 {minimum} 到 32 条文本的数组")
+    return [text_field(s, "材料", 512) for s in value]
+
+
+def checked_parse(raw):
+    try:
+        result = json.loads(raw, object_pairs_hook=unique_object, parse_constant=invalid_constant)
+        if isinstance(result, dict):
+            json.dumps(result, allow_nan=False, ensure_ascii=False).encode()
+            return result
+    except (ValueError, RecursionError):
+        pass
+    return None
+
+
+def replay_generator(adapter):
+    saved = read(PROJECT / "runs/delivery" / f"demo-{adapter}.json")
+    def generate(messages):
+        for name in ("initial", "review"):
+            turn = saved[name]
+            if turn["messages"][:-1] == messages:
+                return turn["raw"]
+        raise Problem(409, "replay_mismatch", "回放仅接受 /v1/example 的原始示例。新材料请使用实时模式。")
+    return generate
+
+
+def local_generator(model_dir, adapter):
+    """Use exactly the same engine and adapter files that produced the pilot results."""
+    from engine import Engine, model_from_hub, tokenizer
+    folder = Path(model_dir).resolve(strict=True)
+    cfg = read(PILOT / "config.json")
+    meta = read(PILOT / adapter / "training.json")
+    for path, expected in (
+        (folder / "config.json", cfg["local_config_sha256"]),
+        (PILOT / adapter / "adapter_model.safetensors", meta["adapter_sha256"]),
+    ):
+        if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+            raise ValueError(f"校验失败 {path.name}")
+    engine = Engine(model_from_hub(folder, "int8"), tokenizer(folder), cfg)
+    engine.load_adapter(PILOT / adapter)
+
+    def generate(messages):
+        try:
+            return engine.generate([messages])[0]
+        except ValueError as exc:
+            raise Problem(422, "context_too_long", "输入超出本地模型上下文，请缩短材料或新建会话") from exc
+    return generate
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def compatible_generator(url, model):
+    """Explicitly configured chat-completions deployment. Never accepts a URL from a request."""
+    loc = urlsplit(url)
+    if (loc.scheme not in ("http", "https") or not loc.hostname or loc.username
+            or loc.password or loc.query or loc.fragment or not model):
+        raise ValueError("请设置没有账号、查询参数和片段的完整对话端点，并指定模型名")
+    token = os.getenv("TS12_API_KEY")
+    if token and loc.scheme != "https" and loc.hostname not in ("localhost", "127.0.0.1", "::1"):
+        raise ValueError("远端携带密钥时请使用 HTTPS")
+    opener = build_opener(ProxyHandler({}), _NoRedirect())
+
+    def generate(messages):
+        body = json.dumps(dict(model=model, messages=messages, temperature=0,
+                               max_tokens=165, stream=False), ensure_ascii=False).encode()
+        headers = {"Content-Type": "application/json"}
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        try:
+            with opener.open(Request(url, data=body, headers=headers), timeout=90) as resp:
+                return json.loads(resp.read(1_048_576))["choices"][0]["message"]["content"]
+        except (HTTPError, URLError, TimeoutError, OSError, ValueError, KeyError, TypeError,
+                IndexError, RecursionError) as exc:
+            raise Problem(502, "upstream_error", "现场服务请求失败或响应格式不匹配") from exc
+    return generate
+
+
+class Algorithm:
+    """One fixed model per instance. A review creates a fresh, immutable session handle."""
+
+    def __init__(self, backend="replay", *, adapter="round-2", model_dir=None, endpoint=None, model=None):
+        if backend not in ("local", "replay", "compatible") or adapter not in ADAPTERS:
+            raise ValueError("未知后端或适配器")
+        self.backend = backend
+        self.model = BASE
+        self.adapter = adapter
+        if backend == "compatible":
+            self.adapter = None
+            self.model = model
+            self._generate = compatible_generator(endpoint or "", model)
+        elif backend == "local":
+            if not model_dir:
+                raise ValueError("本地推理需要 --model-dir")
+            self._generate = local_generator(model_dir, adapter)
+        else:
+            self._generate = replay_generator(adapter)
+        self._sessions = {}
+        self._lock = threading.Lock()
+
+    def health(self):
+        return dict(status="ready", backend=self.backend, model=self.model,
+                    adapter=self.adapter, live=self.backend != "replay")
+
+    def analyze(self, *, subject, records):
+        case = dict(subject=text_field(subject, "subject", 160),
+                    records=records_field(records, 1))
+        return self._run(case, conversation(case), 1)
+
+    def review(self, *, session_id, feedback=None, add=None):
+        sid = text_field(session_id, "session_id", 100)
+        with self._lock:
+            self._expire()
+            if sid not in self._sessions:
+                raise Problem(404, "session_not_found", "会话不存在或已过期，请重新分析")
+            _, case, history, turn = self._sessions[sid]
+        need(turn < MAX_TURNS, "本次会话已满 8 轮，请重新分析")
+        extra = records_field([] if add is None else add, 0)
+        offset = len(case["records"])
+        need(offset + len(extra) <= 32, "合并后材料最多 32 条")
+        lines = [f"材料{i} {t}" for i, t in enumerate(extra, offset + 1)]
+        lines.append(REVIEW if feedback is None else
+                     text_field(feedback, "feedback", 512) + " 请重新核对并输出完整JSON。")
+        prompt = history + [{"role": "user", "content": "\n".join(lines)}]
+        return self._run(dict(case, records=case["records"] + extra), prompt, turn + 1)
+
+    def _expire(self):
+        for key in list(self._sessions):
+            if self._sessions[key][0] <= time.monotonic():
+                del self._sessions[key]
+
+    def _run(self, case, messages, turn):
+        with self._lock:
+            raw = self._generate(messages)
+            if not isinstance(raw, str) or not raw.strip() or len(raw) > 16384 or any(
+                    0xD800 <= ord(c) <= 0xDFFF for c in raw):
+                raise Problem(502, "invalid_output", "模型没有返回可用文本")
+            parsed = checked_parse(raw)
+            audit = verify_answer(case["records"], raw) if parsed is not None else {
+                "status": "转人工核对", "reason": "模型输出不是有效 JSON 对象", "answer": None}
+            history = messages + [{"role": "assistant", "content": raw}]
+            self._expire()
+            if len(self._sessions) >= 128:
+                del self._sessions[next(iter(self._sessions))]
+            sid = secrets.token_urlsafe(24)
+            self._sessions[sid] = (time.monotonic() + 1800, case, history, turn)
+            return dict(session_id=sid, turn=turn, backend=self.backend, model=self.model,
+                        adapter=self.adapter, live=self.backend != "replay", case=copy.deepcopy(case),
+                        raw=raw, prediction=parsed, audit=audit)

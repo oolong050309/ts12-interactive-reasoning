@@ -7,3 +7,4 @@ delivery/** -text
 delivery/**/*.py -text
 *.md text eol=lf
 delivery/**/*.md -text
+start_windows.bat text eol=crlf

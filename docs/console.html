@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TS12 · 推理接口联调</title>
+<style>
+*{box-sizing:border-box}
+body{font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif;color:#17384c;background:#f2f6f8;margin:0}
+header{background:#102e46;color:white;padding:28px 0}main,header>div{max-width:1080px;margin:auto;padding:0 22px}
+h1,h2,p{margin:0}h1{font-size:26px;font-weight:600}h2{font-size:17px;margin:0 0 9px}
+header p{color:#c7e4ec;margin-top:6px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+main{padding-top:22px;padding-bottom:28px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+section{background:white;padding:20px;border-radius:14px;border:1px solid #d3e0e7;min-width:0}
+section+section{margin-top:14px}.grid section{margin:0}
+textarea,pre{width:100%;font:14px/1.6 ui-monospace,monospace;background:#f4f7f9;color:#10344e;border-radius:6px;overflow-wrap:anywhere;white-space:pre-wrap;margin:9px 0;padding:13px}
+textarea{border:1px solid #cddee4;resize:vertical}button{border:0;padding:10px 16px;font:inherit;border-radius:8px;color:white;background:#00685d;cursor:pointer}
+button:disabled{background:#a6b7c2;cursor:default}
+a{color:#126660}header a{color:#a3e9de}.desc{font-size:13px;color:#436271}
+#status{margin-bottom:16px;color:#125e56;font-weight:600}#status.error{color:#9b3514}
+code{font:13px ui-monospace,monospace}summary{cursor:pointer}
+@media(max-width:740px){.grid{grid-template-columns:1fr}}
+</style>
+<header><div><div class="row"><h1>航班延误归因复核 · 接口联调</h1><a href="/openapi.json">OpenAPI JSON</a></div><p id="mode">正在获取服务状态…</p></div></header>
+<main>
+<div id="status" role="status" aria-live="polite">载入示例中…</div>
+<div class="grid">
+<section><h2>1　首次分析</h2><code>POST /v1/analyze</code>
+<textarea id="initial" aria-label="首次分析 JSON" rows="13" spellcheck="false"></textarea>
+<div class="row"><button id="go" disabled>提交分析</button><span class="desc">产生一条新会话</span></div></section>
+<section><h2>2　补证或复核</h2><code>POST /v1/review</code>
+<textarea id="extra" aria-label="复核请求 JSON" rows="13" spellcheck="false"></textarea>
+<div class="row"><button id="review" disabled>提交复核</button><span class="desc">自动附上最新 session_id</span></div></section></div>
+<div id="answers"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let sid='',ready=false,live=false,turn=0,busy=false;
+function statusText(label,error=false){$('status').textContent=label;$('status').className=error?'error':''}
+function enable(){
+ $('go').disabled=busy||!ready;
+ $('review').disabled=busy||!sid||(!live&&turn>=2)||turn>=8;
+ $('initial').readOnly=$('extra').readOnly=busy||!live;
+}
+async function request(path,obj){
+ const res=await fetch(path,obj?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)}:{});
+ const data=await res.json();
+ if(!res.ok)throw Error(res.status+' · '+data.error.message);
+ return data;
+}
+async function load(){
+ try{
+  const cfg=await request('/health'),sample=await request('/v1/example');
+  live=cfg.live;
+  $('mode').textContent=(live?'实时推理':'离线回放')+'  /  '+cfg.backend+'  /  '+cfg.model+'  /  '+(cfg.adapter||'现场服务');
+  $('initial').value=JSON.stringify(sample.analyze,null,2);
+  $('extra').value=JSON.stringify(sample.review,null,2);
+  ready=true;
+  statusText(live?'可编辑材料。复核输入 {} 可请求独立复核。':'回放已保存的 930 → 93 分钟订正案例。切换到实时模式后可编辑。');
+ }catch(e){statusText(e.message,true)}
+ enable();
+}
+async function run(again){
+ busy=true;enable();statusText('正在处理…');
+ try{
+  const body=JSON.parse($(again?'extra':'initial').value);
+  if(!body||Array.isArray(body)||typeof body!=='object')throw Error('请输入 JSON 对象');
+  if(again)body.session_id=sid;
+  const out=await request(again?'/v1/review':'/v1/analyze',body);
+  sid=out.session_id;turn=out.turn;
+  if(!again)$('answers').replaceChildren();
+  const panel=document.createElement('section');panel.style.marginTop='16px';
+  function add(tag,t){const n=document.createElement(tag);n.textContent=t;panel.appendChild(n)}
+  add('h2','第 '+turn+' 次输出 · '+(out.live?'实时':'回放'));
+  add('p','模型原文');add('pre',out.raw);
+  add('p','单独的规则核验 · '+out.audit.status);add('pre',JSON.stringify(out.audit.answer??out.audit.reason,null,2));
+  const d=document.createElement('details'),s=document.createElement('summary'),pre=document.createElement('pre');
+  s.textContent='完整 HTTP 响应';pre.textContent=JSON.stringify(out,null,2);d.append(s,pre);panel.append(d);
+  $('answers').prepend(panel);
+  statusText('第 '+turn+' 次调用成功。下方分别展示模型输出与规则结果。');
+ }catch(e){statusText(e.message,true)}
+ finally{busy=false;enable()}
+}
+$('go').onclick=()=>run(false);$('review').onclick=()=>run(true);load();
+</script>
+</html>
