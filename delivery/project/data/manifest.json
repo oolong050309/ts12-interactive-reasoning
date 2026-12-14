@@ -1,0 +1,57 @@
+{
+  "airports": 360,
+  "cases": 20066,
+  "missing_rows": 8,
+  "raw_rows": 3351,
+  "source": {
+    "airline_delay.csv": "81f0911f70c4a280135b7a40cd2d16e4fab4811f14b86d7628f369bc0ab6c0f9",
+    "airline_delay.rda": "35b04fe3e3b2455ec4e213dc029b2c87d908e62e81e473b599fad990c7f80bbc",
+    "previous_airports.json": "b881c040c106cb049a18afa73ae599375e47045c55d45fce187070e0374d62cc"
+  },
+  "splits": {
+    "test": {
+      "airports": 72,
+      "cases": 4005,
+      "kinds": {
+        "fix": 667,
+        "initial": 667,
+        "missing": 667,
+        "retain": 667,
+        "supersede": 667,
+        "supplement": 667,
+        "unreported": 3
+      },
+      "raw_rows": 670,
+      "sha256": "637589498faba217fd6fd4e684305dc69ad848d974d1f9cbabf197a6eb47e91f"
+    },
+    "train": {
+      "airports": 252,
+      "cases": 14051,
+      "kinds": {
+        "fix": 2341,
+        "initial": 2341,
+        "missing": 2341,
+        "retain": 2341,
+        "supersede": 2341,
+        "supplement": 2341,
+        "unreported": 5
+      },
+      "raw_rows": 2346,
+      "sha256": "bef9688ba5c2f296eff3131f087046a99f77a56a491adcd546cae09e3d662b0b"
+    },
+    "valid": {
+      "airports": 36,
+      "cases": 2010,
+      "kinds": {
+        "fix": 335,
+        "initial": 335,
+        "missing": 335,
+        "retain": 335,
+        "supersede": 335,
+        "supplement": 335
+      },
+      "raw_rows": 335,
+      "sha256": "c520e9fccdf0b958f5fd68667de813d693f29a5398da0a273102133c7572e539"
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{"id":"bts-1543-supplement","phase":"hint","target":{"minutes":[670,164,685,0,1119],"refs":[5,1,3,4,2],"check":[1119,685],"top":[5]}}
+{"id":"bts-2341-fix","phase":"direct","target":{"minutes":[230,92,219,0,1515],"refs":[1,2,3,4,5],"check":[1515,230],"top":[5]}}
+{"id":"bts-2002-supplement","phase":"hint","target":{"minutes":[263,303,299,0,973],"refs":[5,1,4,3,2],"check":[973,303],"top":[5]}}
+{"id":"bts-1731-fix","phase":"hint","target":{"minutes":[280,0,55,0,33],"refs":[4,3,1,5,2],"check":[280,55],"top":[1]}}
+{"id":"bts-982-retain","phase":"hint","target":{"minutes":[456,126,270,0,109],"refs":[4,3,1,2,5],"check":[456,270],"top":[1]}}
+{"id":"bts-1074-initial","phase":"hint","target":{"minutes":[3121,565,0,0,38],"refs":[3,1,4,5,2],"check":[3121,565],"top":[1]}}

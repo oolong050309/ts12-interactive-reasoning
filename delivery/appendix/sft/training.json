@@ -1,0 +1,24 @@
+{
+  "adapter_sha256": "0a8c7ace353a8e20dad3fd347d72a027d0dae584ffb80f96a542bc7ede64937b",
+  "distinct": 14051,
+  "epochs": 1,
+  "mean_train_nll": 0.05564329599311151,
+  "optimizer_steps": 1757,
+  "pairs_sha256": "f6af0322a4ff052f47fc676b1a9ab317bd2599320829be4cf6bee4ea23ecd9a1",
+  "seen": 14051,
+  "targets": [
+    "model.layers.27.self_attn.q_proj",
+    "model.layers.27.self_attn.k_proj",
+    "model.layers.27.self_attn.v_proj",
+    "model.layers.27.self_attn.o_proj",
+    "model.layers.27.mlp.gate_proj",
+    "model.layers.27.mlp.up_proj",
+    "model.layers.27.mlp.down_proj"
+  ],
+  "trainable_parameters": 720896,
+  "validation": {
+    "cases": 2010,
+    "nll": 0.03020671994212005,
+    "tokens": 71397
+  }
+}

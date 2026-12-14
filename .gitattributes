@@ -1,0 +1,9 @@
+# Keep the original bytes of the validated experiment, including mixed Windows line endings.
+delivery/** -text
+*.safetensors binary
+*.pdf binary
+*.rda binary
+*.py text eol=lf
+delivery/**/*.py -text
+*.md text eol=lf
+delivery/**/*.md -text

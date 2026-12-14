@@ -1,0 +1,13 @@
+{
+  "accepted": 6,
+  "candidates": 14,
+  "direct": {
+    "accepted": 1,
+    "attempts": 14
+  },
+  "hint": {
+    "accepted": 5,
+    "attempts": 13
+  },
+  "rejected": 8
+}
