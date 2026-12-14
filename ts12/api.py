@@ -142,13 +142,23 @@ def compatible_generator(url, model):
 class Algorithm:
     """One fixed model per instance. A review creates a fresh, immutable session handle."""
 
-    def __init__(self, backend="replay", *, adapter="round-2", model_dir=None, endpoint=None, model=None):
-        if backend not in ("local", "replay", "compatible") or adapter not in ADAPTERS:
+    def __init__(self, backend="replay", *, adapter="round-2", model_dir=None, endpoint=None,
+                 model=None, refiner_dir="repro/refiner", max_revisions=1):
+        if backend not in ("local", "replay", "compatible", "refiner") or adapter not in ADAPTERS:
             raise ValueError("未知后端或适配器")
         self.backend = backend
         self.model = BASE
         self.adapter = adapter
-        if backend == "compatible":
+        if backend == "refiner":
+            from .refiner import check_limit
+            from .refiner_model import local_caller
+            check_limit(max_revisions)
+            if not model_dir:
+                raise ValueError("REFINER 需要 --model-dir")
+            self.max_revisions = max_revisions
+            self.adapter = "refiner"
+            self._generate = local_caller(model_dir, refiner_dir)
+        elif backend == "compatible":
             self.adapter = None
             self.model = model
             self._generate = compatible_generator(endpoint or "", model)
@@ -170,7 +180,9 @@ class Algorithm:
                     records=records_field(records, 1))
         return self._run(case, conversation(case), 1)
 
-    def review(self, *, session_id, feedback=None, add=None):
+    def review(self, *, session_id, feedback=None, add=None, human_only=False):
+        need(type(human_only) is bool, "human_only 需要布尔值")
+        need(not human_only or self.backend == "refiner", "human_only 仅适用于 REFINER")
         sid = text_field(session_id, "session_id", 100)
         with self._lock:
             self._expire()
@@ -181,6 +193,12 @@ class Algorithm:
         extra = records_field([] if add is None else add, 0)
         offset = len(case["records"])
         need(offset + len(extra) <= 32, "合并后材料最多 32 条")
+        if self.backend == "refiner":
+            need(not human_only or feedback is not None or extra, "人工修订请提供意见或新增材料")
+            merged = dict(case, records=case["records"] + extra)
+            instruction = REVIEW if feedback is None else text_field(feedback, "feedback", 512)
+            return self._run(merged, [], turn + 1, previous=history[-1]["content"],
+                             human=instruction, human_only=human_only)
         lines = [f"材料{i} {t}" for i, t in enumerate(extra, offset + 1)]
         lines.append(REVIEW if feedback is None else
                      text_field(feedback, "feedback", 512) + " 请重新核对并输出完整JSON。")
@@ -192,15 +210,27 @@ class Algorithm:
             if self._sessions[key][0] <= time.monotonic():
                 del self._sessions[key]
 
-    def _run(self, case, messages, turn):
+    def _run(self, case, messages, turn, **review):
         with self._lock:
-            raw = self._generate(messages)
+            extras = {}
+            if self.backend == "refiner":
+                from .refiner import refine, STOPS
+                try:
+                    trace = refine(case, self._generate, self.max_revisions, **review)
+                except ValueError as exc:
+                    raise Problem(422, "context_too_long", "请缩短材料或新建会话") from exc
+                raw = trace["raw"]
+                extras["refinement"] = trace
+                audit = dict(status=trace["stop"], reason=STOPS[trace["stop"]], answer=None)
+            else:
+                raw = self._generate(messages)
             if not isinstance(raw, str) or not raw.strip() or len(raw) > 16384 or any(
                     0xD800 <= ord(c) <= 0xDFFF for c in raw):
                 raise Problem(502, "invalid_output", "模型没有返回可用文本")
             parsed = checked_parse(raw)
-            audit = verify_answer(case["records"], raw) if parsed is not None else {
-                "status": "转人工核对", "reason": "模型输出不是有效 JSON 对象", "answer": None}
+            if self.backend != "refiner":
+                audit = verify_answer(case["records"], raw) if parsed is not None else {
+                    "status": "转人工核对", "reason": "模型输出不是有效 JSON 对象", "answer": None}
             history = messages + [{"role": "assistant", "content": raw}]
             self._expire()
             if len(self._sessions) >= 128:
@@ -209,4 +239,4 @@ class Algorithm:
             self._sessions[sid] = (time.monotonic() + 1800, case, history, turn)
             return dict(session_id=sid, turn=turn, backend=self.backend, model=self.model,
                         adapter=self.adapter, live=self.backend != "replay", case=copy.deepcopy(case),
-                        raw=raw, prediction=parsed, audit=audit)
+                        raw=raw, prediction=parsed, audit=audit, **extras)

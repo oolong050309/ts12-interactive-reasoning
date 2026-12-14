@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "TS12 航班延误归因复核",
-    "version": "1.0.0",
-    "description": "实时推理与记录回放共用请求协议。以 live 和 backend 区分。规则辅助结果单独返回。"
+    "version": "1.1.0",
+    "description": "REFINER 返回生成、评价与修订记录，audit.answer 固定为空。其余模式单列规则核验。"
   },
   "servers": [
     {
@@ -328,6 +328,10 @@
             },
             "minItems": 0,
             "maxItems": 32
+          },
+          "human_only": {
+            "type": "boolean",
+            "description": "REFINER 可设为 true，仅按人工意见或补充材料修订一次。"
           }
         },
         "required": [
@@ -411,7 +415,8 @@
             "enum": [
               "local",
               "replay",
-              "compatible"
+              "compatible",
+              "refiner"
             ]
           },
           "live": {
@@ -498,6 +503,65 @@
         ],
         "additionalProperties": false
       },
+      "Refinement": {
+        "type": "object",
+        "properties": {
+          "first_raw": {
+            "type": "string"
+          },
+          "raw": {
+            "type": "string"
+          },
+          "revisions": {
+            "type": "integer"
+          },
+          "human_feedback": {
+            "type": "string",
+            "nullable": true
+          },
+          "stop": {
+            "type": "string",
+            "enum": [
+              "no_hint",
+              "limit",
+              "repeated",
+              "invalid_feedback",
+              "human_only"
+            ]
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "draft": {
+                  "type": "string"
+                },
+                "feedback": {
+                  "type": "string",
+                  "nullable": true
+                }
+              },
+              "required": [
+                "draft",
+                "feedback"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 6
+          }
+        },
+        "required": [
+          "first_raw",
+          "raw",
+          "revisions",
+          "human_feedback",
+          "stop",
+          "steps"
+        ],
+        "additionalProperties": false
+      },
       "Output": {
         "type": "object",
         "properties": {
@@ -506,7 +570,8 @@
             "enum": [
               "local",
               "replay",
-              "compatible"
+              "compatible",
+              "refiner"
             ]
           },
           "live": {
@@ -554,6 +619,9 @@
           },
           "raw": {
             "type": "string"
+          },
+          "refinement": {
+            "$ref": "#/components/schemas/Refinement"
           },
           "prediction": {
             "type": "object",

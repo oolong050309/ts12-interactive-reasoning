@@ -2,11 +2,17 @@
 
 TS12 使用 Qwen2.5-7B-Instruct 分析航班月报，支持首次分析和多轮复核。模型从编号材料中提取五类延误分钟数，标注引用来源，比较最大值和次大值，给出首要原因。补充材料后，可在同一会话中更新结论。
 
-项目提供 Python 和 HTTP 接口，分别返回**模型原文、解析结果和规则核验结果**。训练采用 INT8 量化和 LoRA 微调，对比监督微调（SFT）与两轮 STaR。
+项目提供 Python 和 HTTP 接口，支持 [REFINER 生成与反馈纠错](docs/REFINER.md)、监督微调（SFT）和两轮 STaR。训练采用 INT8 量化和 LoRA 微调。
 
 [接口定义](docs/openapi.json) · [两轮 HTTP 示例](examples/smoke.py) · [实验报告](delivery/Report.pdf) · [逐题结果](delivery/cases.csv) · [训练复现](delivery/README.md)
 
-## 快速演示
+## REFINER 训练与交互
+
+生成器输出分钟数、引用、比较依据和排名。评价器检查中间结果，生成器根据反馈修订。两个角色共用冻结的 Qwen2.5-7B-Instruct，各自训练一套 LoRA。用户可另行提供意见和订正材料。
+
+Windows 项目目录与 `Qwen2.5-7B-Instruct` 目录并列放置在 C 盘。双击 `run_refiner_windows.bat` 训练两个角色并评估 21 道题。完成后双击 `serve_refiner_windows.bat`，在 [交互页](http://127.0.0.1:8765/) 查看各轮草稿和评价。环境、命令和计分方式见 [REFINER 使用说明](docs/REFINER.md)。
+
+## STaR 快速回放
 
 在仓库根目录运行以下命令。回放仅依赖 Python 标准库，推荐 Python 3.10–3.12。macOS 和 Linux 可用 `python3` 替换 `python`。
 
@@ -41,7 +47,7 @@ print(second["audit"])
 | `GET /health` | 查看服务模式和模型配置 | 无 |
 | `GET /v1/example` | 取首次分析和补交材料示例 | 无 |
 | `POST /v1/analyze` | 首次分析，创建会话 | `subject` 主题，`records` 材料字符串数组 |
-| `POST /v1/review` | 复核前次输出 | `session_id` 必填，`feedback` 意见和 `add` 新材料数组可选 |
+| `POST /v1/review` | 复核前次输出 | `session_id` 必填，`feedback` 意见和 `add` 新材料数组可选，REFINER 还可传 `human_only` |
 | `GET /openapi.json` | 获取完整接口定义 | 无 |
 
 启动服务后，在另一个 PowerShell 窗口运行以下示例。请求体按 UTF-8 发送，兼容 Windows PowerShell。
@@ -72,7 +78,8 @@ $second | ConvertTo-Json -Depth 10
 | `session_id`、`turn`、`case` | 下一轮会话标识、当前轮次、合并后的主题与材料 |
 | `raw` | 模型返回的完整文本，复核时保留原文 |
 | `prediction` | 解析出的 JSON 对象，解析失败时为 `null`。解析成功也可能有业务错误 |
-| `audit` | 独立规则核验的 `status` 和 `answer`。需人工核对时 `answer=null`，另附 `reason` |
+| `refinement` | REFINER 的初稿、逐轮反馈与修订结果、停止原因 |
+| `audit` | REFINER 返回停止状态和说明，`answer=null`。其他后端单列规则核验结果 |
 
 `minutes` 和 `refs` 固定按航司运营、极端天气、空域系统、安保、前序飞机晚到排列。材料编号、类别编号均从 1 开始。缺报填 `null`，明确为零填 `0`。`check` 列出最大和次大分钟数，缺报时列出 `null` 和缺报类别。`top` 列出最大正值对应的全部类别，有缺报或全零时为空数组。
 
@@ -106,7 +113,7 @@ python -B -X utf8 -m ts12.server --backend compatible
 
 HTTP 接口仅监听本机回环地址 `127.0.0.1`，默认端口为 `8765`。
 
-## 结果与复现
+## SFT 和 STaR 的归档结果与复现
 
 数据集基于公开的航班月度统计构造中文材料、订正记录和交互反馈。[STaR](https://arxiv.org/abs/2203.14465) 训练先由模型生成答案，失败后提供首位类别提示并重试。仅保留分钟数、引用、比较依据和首位类别均正确的样本，移除提示后进行微调。
 

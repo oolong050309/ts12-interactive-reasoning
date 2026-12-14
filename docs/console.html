@@ -29,6 +29,7 @@ code{font:13px ui-monospace,monospace}summary{cursor:pointer}
 <div class="row"><button id="go" disabled>提交分析</button><span class="desc">产生一条新会话</span></div></section>
 <section><h2>2　补证或复核</h2><code>POST /v1/review</code>
 <textarea id="extra" aria-label="复核请求 JSON" rows="13" spellcheck="false"></textarea>
+<label id="humanChoice" hidden><input id="human" type="checkbox">仅按人工反馈修订一次，跳过自动评价</label>
 <div class="row"><button id="review" disabled>提交复核</button><span class="desc">自动附上最新 session_id</span></div></section></div>
 <div id="answers"></div>
 </main>
@@ -51,6 +52,7 @@ async function load(){
  try{
   const cfg=await request('/health'),sample=await request('/v1/example');
   live=cfg.live;
+  $('humanChoice').hidden=cfg.backend!=='refiner';
   $('mode').textContent=(live?'实时推理':'离线回放')+'  /  '+cfg.backend+'  /  '+cfg.model+'  /  '+(cfg.adapter||'外部服务');
   $('initial').value=JSON.stringify(sample.analyze,null,2);
   $('extra').value=JSON.stringify(sample.review,null,2);
@@ -65,18 +67,30 @@ async function run(again){
   const body=JSON.parse($(again?'extra':'initial').value);
   if(!body||Array.isArray(body)||typeof body!=='object')throw Error('请输入 JSON 对象');
   if(again)body.session_id=sid;
+  if(again&&$('human').checked)body.human_only=true;
   const out=await request(again?'/v1/review':'/v1/analyze',body);
   sid=out.session_id;turn=out.turn;
   if(!again)$('answers').replaceChildren();
   const panel=document.createElement('section');panel.style.marginTop='16px';
   function add(tag,t){const n=document.createElement(tag);n.textContent=t;panel.appendChild(n)}
   add('h2','第 '+turn+' 次输出 · '+(out.live?'实时':'回放'));
-  add('p','模型原文');add('pre',out.raw);
-  add('p','单独的规则核验 · '+out.audit.status);add('pre',JSON.stringify(out.audit.answer??out.audit.reason,null,2));
+  if(out.refinement){
+   const trace=out.refinement;
+   if(trace.human_feedback)add('p','复核请求 · '+trace.human_feedback);
+   trace.steps.forEach((step,i)=>{
+    add('p',i?'第 '+i+' 次自动修订':(again?'生成器按请求复核':'生成器初稿'));
+    add('pre',step.draft);
+    if(step.feedback!==null){add('p','评价器反馈');add('pre',step.feedback)}
+   });
+   add('p','停止原因 · '+out.audit.reason);
+  }else{
+   add('p','模型原文');add('pre',out.raw);
+   add('p','单独的规则核验 · '+out.audit.status);add('pre',JSON.stringify(out.audit.answer??out.audit.reason,null,2));
+  }
   const d=document.createElement('details'),s=document.createElement('summary'),pre=document.createElement('pre');
   s.textContent='完整 HTTP 响应';pre.textContent=JSON.stringify(out,null,2);d.append(s,pre);panel.append(d);
   $('answers').prepend(panel);
-  statusText('第 '+turn+' 次调用成功。下方分别展示模型输出与规则结果。');
+  statusText('第 '+turn+' 次调用成功。'+(out.refinement?'下方按顺序展示生成与反馈，最后一份草稿为最终输出。':'下方分别展示模型输出与规则结果。'));
  }catch(e){statusText(e.message,true)}
  finally{busy=false;enable()}
 }

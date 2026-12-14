@@ -16,7 +16,7 @@ def dispatch(algorithm, path, body):
     if path == "/v1/analyze":
         required, optional, action = {"subject", "records"}, set(), algorithm.analyze
     elif path == "/v1/review":
-        required, optional, action = {"session_id"}, {"feedback", "add"}, algorithm.review
+        required, optional, action = {"session_id"}, {"feedback", "add", "human_only"}, algorithm.review
     else:
         raise Problem(404, "not_found", "没有这个接口")
     if (not isinstance(body, dict) or not required.issubset(body)
@@ -93,12 +93,15 @@ def serve(algorithm, port=8765):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--backend", choices=["replay", "local", "compatible"], default="replay")
+    p.add_argument("--backend", choices=["replay", "local", "compatible", "refiner"], default="replay")
+    p.add_argument("--refiner-dir", type=Path, default=Path("repro/refiner"))
+    p.add_argument("--max-revisions", type=int, choices=range(6), default=1)
     p.add_argument("--model-dir", type=Path)
     p.add_argument("--adapter", choices=["sft", "round-2"], default="round-2")
     p.add_argument("--port", type=int, default=8765)
     args = p.parse_args()
     service = Algorithm(args.backend, model_dir=args.model_dir, adapter=args.adapter,
+                        refiner_dir=args.refiner_dir, max_revisions=args.max_revisions,
                         endpoint=os.getenv("TS12_ENDPOINT"), model=os.getenv("TS12_MODEL"))
     with serve(service, args.port) as httpd:
         print("http://127.0.0.1:%d/" % httpd.server_port, service.health(), flush=True)

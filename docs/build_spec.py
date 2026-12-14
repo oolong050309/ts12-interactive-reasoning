@@ -31,8 +31,9 @@ def endpoint(name,summary,output,input_name=None):
     return {"post" if input_name else "get":op}
 
 case=obj(dict(subject=text(160),records=arr(text(512),1)))
-review=obj(dict(session_id=text(100),feedback=text(512),add=arr(text(512))),["session_id"])
-meta=dict(backend={"type":"string","enum":["local","replay","compatible"]},live={"type":"boolean"},model=s,adapter={"type":"string","nullable":True})
+review=obj(dict(session_id=text(100),feedback=text(512),add=arr(text(512)),
+    human_only={"type":"boolean","description":"REFINER 可设为 true，仅按人工意见或补充材料修订一次。"}),["session_id"])
+meta=dict(backend={"type":"string","enum":["local","replay","compatible","refiner"]},live={"type":"boolean"},model=s,adapter={"type":"string","nullable":True})
 answer=obj(dict(minutes=arr(nullable,5,5),refs=arr(nullable,5,5),top=arr(n,0,5),check=arr(nullable,2,6)))
 answer["nullable"]=True
 schemas={
@@ -41,14 +42,17 @@ schemas={
     "Example":obj({"analyze":case,"review":obj({"feedback":s,"add":arr(s)})}),
     "Health":obj(dict(status=s,**meta)),
     "Audit":obj(dict(status=s,answer=answer,reason=s),["status","answer"]),
-    "Output":obj(dict(**meta,session_id=s,turn=n,case=case,raw=s,
+    "Refinement":obj(dict(first_raw=s,raw=s,revisions=n,human_feedback=dict(s,nullable=True),
+        stop={"type":"string","enum":["no_hint","limit","repeated","invalid_feedback","human_only"]},
+        steps=arr(obj(dict(draft=s,feedback=dict(s,nullable=True))),1,6))),
+    "Output":obj(dict(**meta,session_id=s,turn=n,case=case,raw=s,refinement=ref("Refinement"),
         prediction={"type":"object","nullable":True,"additionalProperties":True,
                     "description":"模型返回的 JSON 对象，字段可能有误。解析失败时为 null。"},
-        audit=ref("Audit"))),
+        audit=ref("Audit")), [*meta,"session_id","turn","case","raw","prediction","audit"]),
     "Error":obj(dict(error=obj(dict(code=s,message=s))))
 }
-spec={"openapi":"3.0.3","info":{"title":"TS12 航班延误归因复核","version":"1.0.0",
-      "description":"实时推理与记录回放共用请求协议。以 live 和 backend 区分。规则辅助结果单独返回。"},
+spec={"openapi":"3.0.3","info":{"title":"TS12 航班延误归因复核","version":"1.1.0",
+      "description":"REFINER 返回生成、评价与修订记录，audit.answer 固定为空。其余模式单列规则核验。"},
       "servers":[{"url":"http://127.0.0.1:8765"}],
       "paths":{"/health":endpoint("health","查看模型和运行模式","Health"),
                "/v1/example":endpoint("example","取两轮示例","Example"),
