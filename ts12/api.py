@@ -135,7 +135,7 @@ def compatible_generator(url, model):
                 return json.loads(resp.read(1_048_576))["choices"][0]["message"]["content"]
         except (HTTPError, URLError, TimeoutError, OSError, ValueError, KeyError, TypeError,
                 IndexError, RecursionError) as exc:
-            raise Problem(502, "upstream_error", "现场服务请求失败或响应格式不匹配") from exc
+            raise Problem(502, "upstream_error", "外部服务请求失败或响应格式不匹配") from exc
     return generate
 
 

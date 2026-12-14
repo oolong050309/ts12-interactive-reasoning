@@ -51,7 +51,7 @@ async function load(){
  try{
   const cfg=await request('/health'),sample=await request('/v1/example');
   live=cfg.live;
-  $('mode').textContent=(live?'实时推理':'离线回放')+'  /  '+cfg.backend+'  /  '+cfg.model+'  /  '+(cfg.adapter||'现场服务');
+  $('mode').textContent=(live?'实时推理':'离线回放')+'  /  '+cfg.backend+'  /  '+cfg.model+'  /  '+(cfg.adapter||'外部服务');
   $('initial').value=JSON.stringify(sample.analyze,null,2);
   $('extra').value=JSON.stringify(sample.review,null,2);
   ready=true;

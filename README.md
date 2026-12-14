@@ -1,12 +1,14 @@
-# 包 2 · 第 12 项　基于思维链的 TS 推理微调算法
+# TS12 · 基于思维链的 TS 推理微调算法
 
-输入航班月报材料，模型提取五类延误分钟数、标注材料编号、比较最大值与次大值，给出首要原因。收到补充材料后，调用方可以在同一会话中复核。接口分别返回**模型原文、解析结果和规则核验结果**。
+TS12 使用 Qwen2.5-7B-Instruct 分析航班月报，支持首次分析和多轮复核。模型从编号材料中提取五类延误分钟数，标注引用来源，比较最大值和次大值，给出首要原因。补充材料后，可在同一会话中更新结论。
+
+项目提供 Python 和 HTTP 接口，分别返回**模型原文、解析结果和规则核验结果**。训练采用 INT8 量化和 LoRA 微调，对比监督微调（SFT）与两轮 STaR。
 
 [接口定义](docs/openapi.json) · [两轮 HTTP 示例](examples/smoke.py) · [实验报告](delivery/Report.pdf) · [逐题结果](delivery/cases.csv) · [训练复现](delivery/README.md)
 
 ## 快速演示
 
-完整解压后进入仓库根目录。回放只需 Python 标准库，推荐 Python 3.10–3.12。macOS 和 Linux 可用 `python3` 替换 `python`。
+在仓库根目录运行以下命令。回放仅依赖 Python 标准库，推荐 Python 3.10–3.12。macOS 和 Linux 可用 `python3` 替换 `python`。
 
 1. Windows 双击 `start_windows.bat`，或在终端运行 `python -B -X utf8 -m ts12.server`。
 2. 在本机浏览器打开 [联调页面](http://127.0.0.1:8765/)，依次点击「提交分析」「提交复核」。按 Ctrl+C 可关闭服务。
@@ -62,7 +64,7 @@ $second | ConvertTo-Json -Depth 10
 
 实时模式只传 `session_id` 即可请求独立复核。每次返回新的 `session_id`，继续对话时使用最新值。会话只保存在当前服务进程内，标识有效期 30 分钟，最多保留 128 个标识，满额淘汰最早的标识。每条对话最多 8 轮，模型上下文可能先达到上限。
 
-### 如何读结果
+### 响应字段
 
 | 响应字段 | 含义 |
 | --- | --- |
@@ -88,27 +90,36 @@ $second | ConvertTo-Json -Depth 10
 python -B -X utf8 -m ts12.server --backend local --model-dir "C:\Models\Qwen2.5-7B-Instruct" --adapter round-2
 ```
 
-切换为 `--adapter sft` 可调用对照组。两组都在加载时使用 INT8。已在 Windows NVIDIA GPU 上用第二轮 STaR 适配器跑通首次分析与补证复核。训练在离线阶段完成，接口调用不会更新权重。
+`--adapter round-2` 加载第二轮 STaR 适配器，`--adapter sft` 加载 SFT 对照组。两组都以 INT8 加载基础模型。推理过程中权重保持不变。
 
-### 现场大模型服务
+### 兼容 Chat Completions 的外部服务
 
-部署方提供兼容 Chat Completions 的服务时，设置完整端点和部署名。以下域名仅为占位。需要鉴权时，在启动进程的环境中另行设置 `TS12_API_KEY`，远端携带密钥需使用 HTTPS。请勿提交密钥。
+`TS12_ENDPOINT` 指定完整请求地址，`TS12_MODEL` 指定服务端的模型名称。以下示例使用占位值。需要鉴权时，通过环境变量 `TS12_API_KEY` 提供密钥，携带密钥访问远程服务时使用 HTTPS。
 
 ```powershell
 $env:TS12_ENDPOINT = 'https://service.example.invalid/v1/chat/completions'
-$env:TS12_MODEL = '现场部署的模型名'
+$env:TS12_MODEL = 'your-model-id'
 python -B -X utf8 -m ts12.server --backend compatible
 ```
 
-该模式会将本轮材料及会话历史发给指定服务，仅读取 `choices[0].message.content`。只对已获授权的端点使用。`/health` 表示本地服务已就绪，上游是否可用需实际请求确认。目前仅用本地模拟服务验证协议，尚未实测现场 Qwen3.6-27B。7B 的 LoRA 不能直接用于 27B。
+`compatible` 模式将材料和会话历史发送到指定端点，读取响应中的 `choices[0].message.content`。模型由外部服务加载，本地 LoRA 适配器不参与推理。`GET /health` 只报告本地服务状态。
 
-接口仅监听本机回环地址，用于单机联调。若需跨机器共享，应由部署方配置网络访问控制和鉴权。
+HTTP 接口仅监听本机回环地址 `127.0.0.1`，默认端口为 `8765`。
 
 ## 结果与复现
 
-需求摘录未定义 TS 的全称。本例用公开航班月度统计构造中文材料、订正和交互反馈，采用 [STaR](https://arxiv.org/abs/2203.14465) 的自生成、提示重试、筛选和微调流程。中间结果用分钟、引用和比较依据表示。可查阅 [训练脚本](delivery/project/run.py)、[实验指标](delivery/scores.json) 与 [数据来源](delivery/README.md)。
+数据集基于公开的航班月度统计构造中文材料、订正记录和交互反馈。[STaR](https://arxiv.org/abs/2203.14465) 训练先由模型生成答案，失败后提供首位类别提示并重试。仅保留分钟数、引用、比较依据和首位类别均正确的样本，移除提示后进行微调。
 
-主实验使用 14 道训练题、6 道验证题和 21 道测试题。SFT 与两轮 STaR 后的模型在同一组测试题上，首答和复核均为 **8/21**，未观察到自主纠错增益。独立的事后规则核验把两组结果都提高到 **11/21**，此成绩只代表规则辅助效果。大样本路线的阶段记录另存于 `delivery/appendix`，该路线的 STaR 训练未完成。
+[训练脚本](delivery/project/run.py) · [实验指标](delivery/scores.json) · [数据来源](delivery/README.md)
+
+主实验使用 14 道训练题、6 道验证题和 21 道测试题。评分要求五类分钟数、材料引用和首位类别全部正确。
+
+| 训练方法 | 首答正确 | 复核正确 | 复核后追加规则核验 |
+| --- | ---: | ---: | ---: |
+| SFT | 8/21 | 8/21 | 11/21 |
+| STaR 第 2 轮 | 8/21 | 8/21 | 11/21 |
+
+两组在独立复核时均未改正首答错误。事后规则核验各修正了 3 道排名错误，结果单独统计。`delivery/appendix/` 保存另一组 SFT 训练记录和第一轮 STaR 的部分候选样本，不计入主实验。
 
 在仓库根目录可独立执行以下检查。两轮 HTTP 测试使用临时本机端口，测试结束自动关闭。
 
@@ -118,4 +129,4 @@ python -B -X utf8 -m unittest discover -s tests -v
 python -B -X utf8 delivery/verify.py
 ```
 
-需要实测 GPU 时，给 `examples/smoke.py` 追加 `--model-dir` 和基础模型路径。`delivery/` 保留原始交付文件及其摘要。新接口代码、文档和测试分别在 `ts12/`、`docs/` 和 `tests/`。
+在 GPU 上运行两轮推理测试时，给 `examples/smoke.py` 追加 `--model-dir` 和基础模型路径。

@@ -22,7 +22,7 @@ def content(name):
     return {"application/json":{"schema":ref(name)}}
 def endpoint(name,summary,output,input_name=None):
     errors=[400,404,409,413,415,422,500,502] if input_name else []
-    desc={400:"JSON 无效或字段重复",404:"会话不存在或已过期",409:"示例回放不匹配",413:"请求体大小异常",415:"需 application/json",422:"参数或上下文越界",500:"本地推理异常",502:"现场服务异常或生成失败"}
+    desc={400:"JSON 无效或字段重复",404:"会话不存在或已过期",409:"示例回放不匹配",413:"请求体大小异常",415:"需 application/json",422:"参数或上下文越界",500:"本地推理异常",502:"外部服务异常或生成失败"}
     responses={"200":{"description":"调用成功","content":content(output)}}
     for e in errors:
         responses[str(e)]={"description":desc[e],"content":content("Error")}
