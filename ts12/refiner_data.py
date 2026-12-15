@@ -1,17 +1,20 @@
-"""Fixed pilot split and training-only REFINER supervision."""
+"""Frozen hour-203 split and training-only REFINER supervision."""
 from hashlib import sha256
 import json
 from pathlib import Path
-from random import Random
 
 from .api import PILOT, PROJECT, checked_parse, read
-from .refiner import NO_HINT, critic_prompt, draft_prompt
+from .feedback import FORMAT_HINT, feedback_issues, issues, oracle
+from .perturb import perturbations
+from .refiner import NO_HINT, critic_prompt, draft_prompt, valid_hint
 from common import read_jsonl
-from core import FIELDS, compact
+from core import compact
 from protocol import reference
 
 DATA = PROJECT / "data"
 HISTORY = PROJECT / "runs/delivery"
+TRAIN_ARCHIVE = Path(__file__).resolve().parents[1] / "data/hour203_train.json"
+ARCHIVE_HASH = "4bd9faa89184b8a7266b0888351402b501b887d60f1ed82001fd3ee676561390"
 
 
 def write(path, text):
@@ -38,89 +41,95 @@ def split_ids():
     ids = pilot["train"] + pilot["valid"] + pilot["test"]
     if [len(pilot[k]) for k in ("train", "valid", "test")] != [14, 6, 21] or len(set(ids)) != 41:
         raise ValueError("样本清单不完整，或训练、验证、测试编号有交集")
-    return pilot
+    archived = training_archive()
+    train = archived["train"]
+    if (train[:14] != pilot["train"] or len(train) != 203 or len(set(train)) != 203
+            or set(train) & set(pilot["valid"] + pilot["test"])):
+        raise ValueError("训练清单与已归档的 203 题不一致")
+    return dict(pilot, train=train)
+
+
+def training_archive():
+    """Only public training IDs and raw training candidates, never legacy feedback."""
+    if digest(TRAIN_ARCHIVE) != ARCHIVE_HASH:
+        raise ValueError("训练候选文件校验失败")
+    source = read(TRAIN_ARCHIVE)
+    if (set(source) != {"train", "drafts"} or set(source["drafts"]) != set(source["train"][:34])
+            or any(not isinstance(group, list) or not 1 <= len(group) <= 6
+                   or any(not isinstance(raw, str) or not checked_parse(raw) for raw in group)
+                   for group in source["drafts"].values())):
+        raise ValueError("训练候选与已归档的交互训练清单不一致")
+    return source
 
 
 def load_split(name):
+    ids = split_ids()[name]
     path = DATA / (name + ".jsonl")
     expected = read(PILOT / "config.json")["data_sha256"]
     if digest(DATA / "manifest.json") != expected or (
         digest(path) != read(DATA / "manifest.json")["splits"][name]["sha256"]
     ):
         raise ValueError(f"{name} 数据校验失败")
-    ids = split_ids()[name]
-    selected = {r["id"]: r for r in read_jsonl(path) if r["id"] in ids}
-    return [selected[i] for i in ids]
+    wanted = set(ids)
+    selected = [r for r in read_jsonl(path) if r["id"] in wanted]
+    by_id = {r["id"]: r for r in selected}
+    if len(selected) != len(ids) or set(by_id) != wanted or (name == "train" and
+            len({r["row"] for r in selected}) != len(ids)):
+        raise ValueError(f"{name} 样本缺失或重复")
+    return [by_id[i] for i in ids]
 
 
-FORMAT_HINT = "草稿格式有误，请检查四个字段和两个五项列表是否完整。"
+def _key(raw):
+    obj = checked_parse(raw)
+    return json.dumps(obj, sort_keys=True) if obj is not None else raw.strip()
 
 
-def _hint(field, error, position=None):
-    """Render the same natural-language supervision for both roles."""
-    issue = {"missing": "有缺项", "extra": "有多余项", "replace": "有误"}[error]
-    if field == "minutes":
-        return f"{FIELDS[position - 1]}的延误分钟数{issue}，请核对最新材料中的数值。"
-    if field == "refs":
-        return f"{FIELDS[position - 1]}的材料编号{issue}，请核对最新的正式记录。"
-    if field == "check":
-        return f"比较依据{issue}，请检查缺报类别或重新比较最大值与次大值。"
-    return f"首位类别{issue}，请核对五类分钟数和并列情况。"
-
-
-def oracle(target, draft):
-    """Label one training draft. Never output the expected value or the final answer."""
-    obj = checked_parse(draft)
-    if obj is None or set(obj) - set(target):
-        return FORMAT_HINT
-    for key in ("minutes", "refs", "check", "top"):
-        values = obj.get(key)
-        indexed = key in ("minutes", "refs")
-        if not isinstance(values, list):
-            if key not in obj and not indexed:
-                return _hint(key, "missing")
-            return FORMAT_HINT
-        gold = target[key]
-        if indexed and len(values) != 5:
-            return FORMAT_HINT
-        if len(values) != len(gold):
-            return _hint(key, "extra" if len(values) > len(gold) else "missing")
-        for i, (val, expected) in enumerate(zip(values, gold), 1):
-            if type(val) is not type(expected) or val != expected:
-                kind = "missing" if val is None else "extra" if expected is None else "replace"
-                return _hint(key, kind, i if indexed else None)
-    return NO_HINT
-
-
-def critic_pairs(rows, seed):
-    """One clean and five corrupted structured drafts per training case."""
-    rng = Random(seed)
+def supervision(rows, seed, *, include_model=True):
+    """Relabel every unique draft with the same oracle used in generator training."""
+    extra = training_archive()["drafts"] if include_model else {}
     for row in rows:
         gold = reference(row, True)
-        drafts = [gold]
-        for name in ("minutes", "refs"):
-            values = list(gold[name])
-            i = rng.randrange(5)
-            original = values[i]
-            if original is None:
-                values[i] = 1
-            elif rng.random() < 0.35:
-                values[i] = None
-            elif name == "refs":
-                values[i] = (original % len(row["case"]["records"])) + 1
-                if values[i] == original:
-                    values[i] = None
-            else:
-                values[i] += rng.randint(1, 10)
-            drafts.append({**gold, name: values})
-        check = list(gold["check"])
-        check[-1] += 1
-        drafts.append(dict(gold, check=check))
-        drafts.append(dict(gold, top=[] if gold["top"] else [rng.randint(1, 5)]))
-        drafts.append(dict(gold, refs=gold["refs"][:-1]))
-        for obj in drafts:
-            raw = compact(obj)
-            yield critic_prompt(row["case"], raw), oracle(gold, raw)
+        seen = set()
+        for source, group in (("synthetic", perturbations(row, seed)),
+                              ("model", extra.get(row["id"], []))):
+            for raw in group:
+                key = _key(raw)
+                if key in seen:
+                    continue
+                seen.add(key)
+                label = oracle(gold, raw)
+                yield row, source, raw, label
+
+
+def critic_pairs(rows, seed, *, include_model=True):
+    for row, _, raw, label in supervision(rows, seed, include_model=include_model):
+        yield critic_prompt(row["case"], raw), label
+
+
+def data_report(rows, seed, *, include_model=True):
+    """Audit the actual training/validation examples before loading any model."""
+    from collections import Counter
+    from common import assess
+
+    counts, fields, edits, origins = Counter(), Counter(), Counter(), Counter()
+    longest = 0
+    for row, source, raw, label in supervision(rows, seed, include_model=include_model):
+        expected = issues(reference(row, True), raw)
+        scored = assess(raw, row)
+        clean = scored["exact"] and scored["proof_exact"]
+        if ((not expected) != clean or (label == NO_HINT) != clean
+                or (not clean and not valid_hint(label)) or feedback_issues(label) != expected):
+            raise ValueError(f'{row["id"]} 监督与四字段评分或反馈解析不一致')
+        names = {field for field, _, _ in expected}
+        fields.update(names)
+        edits.update(kind for _, _, kind in expected)
+        counts["clean" if clean else "format" if "format" in names else
+               "multi_field" if len(names) > 1 else "single_field"] += 1
+        origins[source] += 1
+        longest = max(longest, len(label))
+    return dict(cases=len(rows), unique_pairs=sum(counts.values()), sources=dict(origins),
+                categories=dict(counts), drafts_per_field=dict(fields), edits=dict(edits),
+                max_feedback_chars=longest)
 
 
 def warmup_pair(row):

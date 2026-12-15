@@ -1,11 +1,13 @@
 """Shared INT8 base, independent LoRA snapshots and online REFINER learning."""
+import math
 import os
 import random
 from pathlib import Path
 
 from .api import PILOT, PROJECT, read
-from .refiner import draft_prompt, revision_prompt
-from .refiner_data import critic_pairs, digest, oracle_turn, save, split_ids, warmup_pair
+from .baseline import check_generator
+from .refiner import NO_HINT, draft_prompt, revision_prompt
+from .refiner_data import ARCHIVE_HASH, critic_pairs, digest, oracle_turn, save, split_ids, warmup_pair
 from core import compact
 from protocol import reference
 
@@ -13,18 +15,22 @@ ROLES = ("critic", "generator")
 ADAPTER = "adapter_model.safetensors"
 
 
-def configuration():
+def configuration(*, frozen_generator=False):
     pilot = read(PILOT / "config.json")
     settings = {k: pilot[k] for k in (
         "base", "precision", "local_config_sha256", "seed", "lr", "rank", "alpha",
         "layers", "max_length", "new_tokens", "gen_batch", "save_every", "data_sha256"
     )}
     sources = [Path(__file__).with_name(name) for name in
-               ("refiner.py", "refiner_data.py", "refiner_model.py", "refiner_job.py")]
+               ("refiner.py", "refiner_data.py", "refiner_model.py", "refiner_job.py",
+                "feedback.py", "perturb.py", "critic_metrics.py", "baseline.py")]
     sources += [PROJECT / name for name in
                 ("engine.py", "journal.py", "common.py", "core.py", "protocol.py")]
-    return dict(**settings, samples=2, top_p=0.5, turns=3, max_revisions=1,
-                feedback_format="zh-text", candidate_selection="official-last-tie",
+    settings.update(save_every=20)
+    return dict(**settings, profile="ts12-critic-v2", samples=2, top_p=0.5, turns=3,
+                max_revisions=1, interaction_cases=34, frozen_generator=frozen_generator,
+                validation_checks=4, clean_copies=2, train_archive_sha256=ARCHIVE_HASH,
+                feedback_format="zh-multi-issue", candidate_selection="official-last-tie",
                 ids=split_ids(), code={p.name: digest(p) for p in sources})
 
 
@@ -46,6 +52,8 @@ def new_engine(folder, cfg):
 
 
 def load_role(engine, out, role):
+    if role == "generator" and engine.config.get("frozen_generator") is True:
+        check_generator(out)
     folder = out / role
     meta = read(folder / "training.json")
     if meta["role"] != role or digest(folder / ADAPTER) != meta["sha256"]:
@@ -67,11 +75,12 @@ def make_caller(engine, out):
 
 def local_caller(model_dir, refiner_dir):
     out = Path(refiner_dir)
-    cfg = configuration()
     if not (out / "config.json").is_file() or any(
             not (out / role / "training.json").is_file() for role in ROLES):
         raise ValueError("需要先完成 REFINER 训练，请检查 --refiner-dir")
-    if read(out / "config.json") != cfg:
+    saved = read(out / "config.json")
+    cfg = configuration(frozen_generator=saved.get("frozen_generator") is True)
+    if saved != cfg:
         raise ValueError("训练与服务配置不一致")
     folder = check_model_dir(model_dir, cfg)
     return make_caller(new_engine(folder, cfg), out)
@@ -116,10 +125,12 @@ def explore(engine, chat, seed):
 def plan_for(role, rows, cfg):
     if role == "critic":
         pairs = list(critic_pairs(rows, cfg["seed"]))
+        clean = [pair for pair in pairs if pair[1] == NO_HINT]
+        pairs += clean * (cfg["clean_copies"] - 1)
         random.Random(cfg["seed"]).shuffle(pairs)
         return [("critic", pair) for pair in pairs]
     warmup = [("warmup", warmup_pair(row)) for row in rows]
-    return warmup + [("interaction", row) for row in rows]
+    return warmup + [("interaction", row) for row in rows[:cfg["interaction_cases"]]]
 
 
 def interaction_loss(engine, row, step):
@@ -158,7 +169,19 @@ def check_progress(plan, start, exploration, cfg):
             raise ValueError("中断点包含不完整的交互回合")
 
 
-def fit_role(engine, out, role, rows):
+def validation_nll(engine, pairs):
+    """Mean per-example response loss on a separate, fixed validation split."""
+    import torch
+    engine.model.eval()
+    with torch.no_grad():
+        value = math.fsum(engine.loss(encode(engine, chat, target)).item()
+                          for chat, target in pairs) / len(pairs)
+    if not math.isfinite(value):
+        raise ValueError("评价器验证损失不是有限数")
+    return value
+
+
+def fit_role(engine, out, role, rows, valid_rows=None):
     import torch
     folder = out / role
     folder.mkdir(exist_ok=True)
@@ -168,17 +191,27 @@ def fit_role(engine, out, role, rows):
         return
     cfg = engine.config
     plan = plan_for(role, rows, cfg)
+    valid = []
+    if role == "critic" and valid_rows:
+        valid = list(critic_pairs(valid_rows, cfg["seed"], include_model=False))
+    checks = cfg["validation_checks"]
+    milestones = {math.ceil(len(plan) * i / checks) for i in range(1, checks + 1)} if valid else set()
     engine.restore()  # The generator must not inherit the critic's LoRA weights.
     params = list(engine.params.values())
     optimizer = torch.optim.AdamW(params, lr=cfg["lr"], weight_decay=0.0)
     checkpoint = folder / "resume.pt"
     start, total_loss, exploration = 0, 0.0, []
+    validation, best = [], None
     if checkpoint.exists():
         state = torch.load(checkpoint, map_location="cpu", weights_only=True)
         if state["config"] != cfg or state["role"] != role:
             raise ValueError(f"{role} 中断点不属于当前实验")
         start, total_loss, exploration = state["step"], state["loss"], state["exploration"]
         check_progress(plan, start, exploration, cfg)
+        validation, best = state["validation"], state["best"]
+        if ([v["step"] for v in validation] != sorted(k for k in milestones if k <= start)
+                or bool(validation) != (best is not None)):
+            raise ValueError("中断点缺少对应的验证记录或最佳参数")
         engine.restore(state["adapter"])
         optimizer.load_state_dict(state["optimizer"])
     loss_terms = start + len(exploration) * (cfg["turns"] - 1)
@@ -198,24 +231,40 @@ def fit_role(engine, out, role, rows):
         torch.nn.utils.clip_grad_norm_(params, 1.0, error_if_nonfinite=True)
         optimizer.step()
         total_loss += loss.item()
-        if (phase == "interaction" or step % cfg["save_every"] == 0 or step == len(plan)
+        if step in milestones:
+            nll = validation_nll(engine, valid)
+            if not validation or nll < min(item["nll"] for item in validation):
+                best = engine.snapshot()
+            validation.append(dict(step=step, nll=nll))
+            print(f"critic valid {step}/{len(plan)} mean_nll={nll:.5f}", flush=True)
+        if (step in milestones or phase == "interaction" or step % cfg["save_every"] == 0 or step == len(plan)
                 or (phase == "warmup" and step == len(rows))):
             tmp = folder / "resume.tmp"
             torch.save(dict(config=cfg, role=role, adapter=engine.snapshot(),
                             optimizer=optimizer.state_dict(), step=step,
-                            loss=total_loss, exploration=exploration), tmp)
+                            loss=total_loss, exploration=exploration, validation=validation,
+                            best=best), tmp)
             os.replace(tmp, checkpoint)
             print(f"{role} {phase} {step}/{len(plan)} mean_nll={total_loss / loss_terms:.5f}", flush=True)
+    selected = len(plan)
+    if best is not None:
+        selected = min(validation, key=lambda item: item["nll"])["step"]
+        engine.restore(best)
     engine.model.save_pretrained(str(folder), safe_serialization=True, save_embedding_layers=False)
     if exploration:
         save(folder / "exploration.json", exploration)
     save(folder / "training.json", dict(role=role, optimizer_steps=len(plan),
+         validation=validation, validation_pairs=len(valid), selected_step=selected,
+         interaction_ids=[r["id"] for r in exploration],
          train_ids=[r["id"] for r in rows], mean_nll=total_loss / loss_terms, loss_terms=loss_terms,
          trainable_parameters=sum(p.numel() for p in params), sha256=digest(folder / ADAPTER)))
 
 
-def train(engine, out, rows):
+def train(engine, out, rows, valid_rows=None):
     if [r["id"] for r in rows] != engine.config["ids"]["train"]:
         raise ValueError("训练编号与预先固定的训练集不匹配")
-    for role in ROLES:
-        fit_role(engine, out, role, rows)
+    if valid_rows is not None and [r["id"] for r in valid_rows] != engine.config["ids"]["valid"]:
+        raise ValueError("验证编号与预先固定的验证集不匹配")
+    fit_role(engine, out, "critic", rows, valid_rows)
+    if not engine.config["frozen_generator"]:
+        fit_role(engine, out, "generator", rows)

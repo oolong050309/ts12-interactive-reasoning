@@ -1,0 +1,56 @@
+{
+  "train": {
+    "cases": 203,
+    "categories": {
+      "clean": 203,
+      "format": 44,
+      "multi_field": 664,
+      "single_field": 1188
+    },
+    "drafts_per_field": {
+      "check": 740,
+      "format": 44,
+      "minutes": 807,
+      "refs": 656,
+      "top": 708
+    },
+    "edits": {
+      "有多余项": 588,
+      "有缺项": 888,
+      "有误": 2252
+    },
+    "max_feedback_chars": 134,
+    "optimizer_steps": 2302,
+    "sources": {
+      "model": 69,
+      "synthetic": 2030
+    },
+    "unique_pairs": 2099
+  },
+  "valid": {
+    "cases": 6,
+    "categories": {
+      "clean": 6,
+      "format": 1,
+      "multi_field": 18,
+      "single_field": 35
+    },
+    "drafts_per_field": {
+      "check": 20,
+      "format": 1,
+      "minutes": 23,
+      "refs": 18,
+      "top": 18
+    },
+    "edits": {
+      "有多余项": 14,
+      "有缺项": 25,
+      "有误": 60
+    },
+    "max_feedback_chars": 79,
+    "sources": {
+      "synthetic": 60
+    },
+    "unique_pairs": 60
+  }
+}

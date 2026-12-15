@@ -28,9 +28,11 @@ def critic_prompt(case, draft):
             "对照最新编号材料检查草稿的分钟数 minutes 和引用 refs，缺失填 null，零和缺失不同。"
             "check 为最大和次大分钟数（可相等），缺项时为 [null,缺项类别编号...]。"
             "top 为所有并列最大正数类别编号，缺项或全零则为空。编号升序，从1开始。"
-            "无误仅输出 No hint。有误只用一句简短的中文指出首个错误及需要核对的内容。"
-            "按分钟数、材料编号、比较依据、首位类别的顺序检查。涉及分钟数或引用时指明类别名称。"
-            "例如“前序飞机晚到的材料编号有误，请核对最新的正式记录。”"
+            "逐项检查延误分钟数、材料编号、比较依据、首位类别，列全发现的问题。"
+            "旧答复可能有误，意见不等于正式订正。有效列表中的数据或编号错不属于格式错误。"
+            "无误只输出 No hint。有误用一行简短中文说明每个错误的位置、类型和核对建议。"
+            "类型用有缺项、有多余项或有误。涉及分钟数或引用时指明类别，可合并同类位置。"
+            "例如“安保的材料编号有误。比较依据有缺项。请对照最新材料核对引用和大小关系。”"
             "不要给出正确数值或结论，不要输出 JSON、代码或完整答案。"
         )},
         {"role": "user", "content": evidence + "\n待评价草稿：\n" + draft},
@@ -63,7 +65,8 @@ def check_limit(limit):
         raise ValueError("max_revisions 必须是 0 到 5 的整数")
 
 
-def refine(case, generate, max_revisions=1, *, previous=None, human=None, human_only=False):
+def refine(case, generate, max_revisions=1, *, previous=None, human=None, human_only=False,
+           initial_draft=None):
     """One initial generation (or human-guided edit), then up to N critic-guided edits."""
     check_limit(max_revisions)
     if (previous is None) != (human is None) or (human_only and previous is None):
@@ -82,7 +85,10 @@ def refine(case, generate, max_revisions=1, *, previous=None, human=None, human_
 
     chat = (draft_prompt(case) if previous is None
             else revision_prompt(case, previous, human, human=True))
-    raw = first = call("generator", chat)
+    if initial_draft is not None and (previous is not None or not isinstance(initial_draft, str)
+                                      or not initial_draft.strip()):
+        raise ValueError("固定首答只用于非人工对照评估")
+    raw = first = call("generator", chat) if initial_draft is None else initial_draft
     if human is not None:
         case = dict(case, feedback=human)
     steps, seen = [], set()

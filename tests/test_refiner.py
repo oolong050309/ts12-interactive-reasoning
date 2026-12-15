@@ -34,7 +34,7 @@ class InferenceTests(TestCase):
         self.assertEqual(calls[2][1][-2]["content"], BAD)
         self.assertIn(HINT, calls[2][1][-1]["content"])
         self.assertIn(BAD, calls[1][1][-1]["content"])
-        self.assertIn("一句简短的中文", calls[1][1][0]["content"])
+        self.assertIn("列全发现的问题", calls[1][1][0]["content"])
         self.assertEqual(trace["steps"][0]["feedback"], HINT)
         self.assertNotIn("NEVER_PASS_THIS", compact(calls))
         self.assertNotIn("ALSO_SECRET", compact(calls))
@@ -92,7 +92,7 @@ class TrainingContractTests(TestCase):
         before = deepcopy(ROW)
         pairs = list(critic_pairs([ROW], 123))
         self.assertEqual(ROW, before)
-        self.assertEqual(len(pairs), 6)
+        self.assertEqual(len(pairs), 10)
         self.assertEqual(pairs[0][1], NO_HINT)
         for prompt, label in pairs[1:]:
             self.assertTrue(valid_hint(label))
@@ -188,6 +188,8 @@ class TrainingContractTests(TestCase):
         second = dict(ROW, id="mock2", case=dict(CASE, subject="另一个问题"))
         rows = [ROW, second]
         cfg = dict(configuration(), ids={"train": [r["id"] for r in rows]})
+        critic_steps = len(plan_for("critic", rows, cfg))
+        self.assertEqual(critic_steps, 22)
         backward = []
 
         class FakeLoss(float):
@@ -225,10 +227,10 @@ class TrainingContractTests(TestCase):
             checkpoint = read(root / "generator/resume.pt")
             self.assertEqual(checkpoint["step"], 3)
             self.assertEqual(len(checkpoint["exploration"]), 1)
-            self.assertEqual(backward, [1.] * 14 + [3.])
-            self.assertEqual(torch.optim.AdamW.return_value.step.call_count, 15)
+            self.assertEqual(backward, [1.] * (critic_steps + len(rows)) + [3.])
+            self.assertEqual(torch.optim.AdamW.return_value.step.call_count, critic_steps + 3)
             self.assertEqual(engine.restore.call_args_list[1].args, ())
-            self.assertEqual(read(root / "critic/training.json")["optimizer_steps"], 12)
+            self.assertEqual(read(root / "critic/training.json")["optimizer_steps"], critic_steps)
             train(engine, root, rows)
             meta = read(root / "generator/training.json")
             self.assertEqual((meta["optimizer_steps"], meta["loss_terms"], meta["mean_nll"]),
@@ -240,11 +242,11 @@ class TrainingContractTests(TestCase):
             self.assertEqual(sample.call_args_list[3].args[1], draft_prompt(second["case"]))
             self.assertEqual(sample.call_args_list[3], sample.call_args_list[5])
             self.assertEqual(sample.call_args_list[4], sample.call_args_list[6])
-            self.assertEqual(backward, [1.] * 14 + [3., 3.])
+            self.assertEqual(backward, [1.] * (critic_steps + len(rows)) + [3., 3.])
             self.assertEqual(engine.restore.call_args.args, ({"state": 1},))
             train(engine, root, rows)
-            self.assertEqual(torch.optim.AdamW.return_value.step.call_count, 16)
-            self.assertEqual(torch.nn.utils.clip_grad_norm_.call_count, 16)
+            self.assertEqual(torch.optim.AdamW.return_value.step.call_count, critic_steps + 4)
+            self.assertEqual(torch.nn.utils.clip_grad_norm_.call_count, critic_steps + 4)
 
 
 class EvaluationTests(TestCase):

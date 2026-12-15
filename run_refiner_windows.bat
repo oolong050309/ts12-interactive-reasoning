@@ -7,7 +7,7 @@ if /I not "%~d0"=="C:" (
 )
 cd /d "%~dp0" || exit /b 1
 set "PY=%CD%\.venv\Scripts\python.exe"
-if not exist "%PY%" set "PY=C:\Users\%USERNAME%\AppData\Local\Temp\TS12_Work\TS12_7B\.venv\Scripts\python.exe"
+if not exist "%PY%" if defined VIRTUAL_ENV set "PY=%VIRTUAL_ENV%\Scripts\python.exe"
 if not exist "%PY%" (
   echo Missing Python. See docs\REFINER.md for the local .venv setup.
   pause

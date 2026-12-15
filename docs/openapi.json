@@ -2,12 +2,17 @@
   "openapi": "3.0.3",
   "info": {
     "title": "TS12 · 基于思维链的 TS 推理微调与多轮纠错",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "description": "支持航班延误分析、自然语言多轮对话与结构化复核。REFINER 返回生成、评价与修订记录，audit.answer 固定为空。"
   },
   "servers": [
     {
-      "url": "http://127.0.0.1:8765"
+      "url": "http://127.0.0.1:8765",
+      "description": "数据示例、STaR 或双角色 REFINER"
+    },
+    {
+      "url": "http://127.0.0.1:8766",
+      "description": "固定生成器与 Learned Critic V2"
     }
   ],
   "paths": {
@@ -141,7 +146,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "可选。将 [backend,model,adapter] 按 JSON.stringify 序列化后用 encodeURIComponent 编码，防止旧页面将历史交给其他配置。"
+            "description": "可选。从 /health 的 profiles 中选择一项，将 [backend,model,adapter] 按 JSON.stringify 序列化后用 encodeURIComponent 编码。未指定时使用默认配置。"
           }
         ],
         "description": "由客户端保留对话记录，无需 session_id。继续对话时，将上一轮的 message、reply、raw 分别作为 user、assistant、raw 追加到 history。实时聊天按用户发言轮次标记材料编号。请求体上限为 128 KiB。完整历史超出模型上下文时可新建对话。",
@@ -690,7 +695,7 @@
         ],
         "additionalProperties": false
       },
-      "Health": {
+      "ChatProfile": {
         "type": "object",
         "properties": {
           "status": {
@@ -722,6 +727,50 @@
           "live",
           "model",
           "adapter"
+        ],
+        "additionalProperties": false
+      },
+      "Health": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "backend": {
+            "type": "string",
+            "enum": [
+              "local",
+              "replay",
+              "compatible",
+              "refiner"
+            ]
+          },
+          "live": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "adapter": {
+            "type": "string",
+            "nullable": true
+          },
+          "profiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatProfile"
+            },
+            "minItems": 1,
+            "maxItems": 32
+          }
+        },
+        "required": [
+          "status",
+          "backend",
+          "live",
+          "model",
+          "adapter",
+          "profiles"
         ],
         "additionalProperties": false
       },
@@ -826,7 +875,7 @@
                 "feedback": {
                   "type": "string",
                   "nullable": true,
-                  "description": "评价器的原始回复。预期为一句中文纠错意见或 No hint，未调用时为 null。"
+                  "description": "评价器的原始回复。预期为可含多处错误的单行中文反馈或 No hint，未调用时为 null。"
                 }
               },
               "required": [

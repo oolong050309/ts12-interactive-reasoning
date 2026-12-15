@@ -1,0 +1,360 @@
+{
+  "drafts": {
+    "bts-1074-initial": [
+      "{\"minutes\":[3121,565,0,0,38],\"refs\":[3,1,5,4,2],\"check\":[3121,565],\"top\":[1]}",
+      "{\"minutes\":[3121,565,0,38,0],\"refs\":[3,1,5,2,4],\"check\":[3121,565],\"top\":[1]}"
+    ],
+    "bts-1082-retain": [
+      "{\"minutes\":[635,38,41,0,38],\"refs\":[4,5,3,1,2],\"check\":[635,38],\"top\":[1]}"
+    ],
+    "bts-1169-missing": [
+      "{\"minutes\":[null,null,67,null,0],\"refs\":[null,null,4,null,0],\"check\":[67,0],\"top\":[3]}",
+      "{\"minutes\":[null,0,67,null,0],\"refs\":[null,2,4,null,0],\"check\":[67,2],\"top\":[3]}",
+      "{\"minutes\":[null,0,150,0,0],\"refs\":[null,2,3,0,0],\"check\":[150,2],\"top\":[3]}",
+      "{\"minutes\":[null,0,123,4,0],\"refs\":[null,2,3,4,0],\"check\":[123,2],\"top\":[3]}"
+    ],
+    "bts-117-retain": [
+      "{\"minutes\":[84,42,17,0,11],\"refs\":[3,5,2,1,4],\"check\":[42,17],\"top\":[3]}",
+      "{\"minutes\":[84,42,17,0,11],\"refs\":[3,5,2,1,4],\"check\":[84,42],\"top\":[1]}"
+    ],
+    "bts-1264-retain": [
+      "{\"minutes\":[291,0,118,0,286],\"refs\":[5,3,2,4,1],\"check\":[291,118],\"top\":[1]}"
+    ],
+    "bts-1284-supersede": [
+      "{\"minutes\":[25,0,44,0,0],\"refs\":[6,1,2,5,4],\"check\":[44,25],\"top\":[3]}"
+    ],
+    "bts-1346-initial": [
+      "{\"minutes\":[1722,0,440,0,1006],\"refs\":[2,1,5,3,4],\"check\":[1722,440],\"top\":[1]}",
+      "{\"minutes\":[1722,280,440,0,1006],\"refs\":[2,1,5,3,4],\"check\":[280,440],\"top\":[3]}",
+      "{\"minutes\":[1722,20,440,0,1006],\"refs\":[2,3,5,4,1],\"check\":[1722,20],\"top\":[1]}",
+      "{\"minutes\":[1722,0,440,0,1006],\"refs\":[2,5,3,4,1],\"check\":[1722,440],\"top\":[1]}",
+      "{\"minutes\":[1722,20,440,0,1006],\"refs\":[2,5,1,4,3],\"check\":[1722,20],\"top\":[1]}"
+    ],
+    "bts-1532-missing": [
+      "{\"minutes\":[39,0,0,0,0],\"refs\":[3,2,1,5,0],\"check\":[39,0],\"top\":[]}",
+      "{\"minutes\":[39,0,0,0,0],\"refs\":[3,2,1,5,5],\"check\":[39,0],\"top\":[]}",
+      "{\"minutes\":[null,0,0,0,39],\"refs\":[2,3,5,5,1],\"check\":[0,3],\"top\":[5]}",
+      "{\"minutes\":[null,0,0,0,39],\"refs\":[null,2,3,5,5],\"check\":[0,5],\"top\":[]}"
+    ],
+    "bts-1543-supplement": [
+      "{\"minutes\":[670,164,685,0,1119],\"refs\":[5,1,3,4,2],\"check\":[164,3],\"top\":[1]}",
+      "{\"minutes\":[670,164,685,0,1119],\"refs\":[5,1,3,4,2],\"check\":[685,164],\"top\":[1]}",
+      "{\"minutes\":[670,164,685,0,1119],\"refs\":[5,1,3,4,2],\"check\":[685,164],\"top\":[2]}",
+      "{\"minutes\":[670,164,685,0,1119],\"refs\":[5,1,3,4,2],\"check\":[1119,685],\"top\":[2]}"
+    ],
+    "bts-1552-retain": [
+      "{\"minutes\":[723,104,74,0,389],\"refs\":[3,5,1,4,2],\"check\":[389,2],\"top\":[5]}",
+      "{\"minutes\":[723,104,74,0,389],\"refs\":[3,5,1,4,2],\"check\":[389,1],\"top\":[5]}",
+      "{\"minutes\":[723,104,74,0,389],\"refs\":[3,5,1,4,2],\"check\":[389,104],\"top\":[5]}",
+      "{\"minutes\":[723,104,74,0,389],\"refs\":[3,5,1,4,2],\"check\":[389,723],\"top\":[5]}",
+      "{\"minutes\":[723,104,74,0,389],\"refs\":[3,5,1,4,2],\"check\":[74,389],\"top\":[3]}"
+    ],
+    "bts-1655-missing": [
+      "{\"minutes\":[257,63,0,0,0],\"refs\":[4,1,null,null,null],\"check\":[257,63],\"top\":[1]}",
+      "{\"minutes\":[257,200,0,0,0],\"refs\":[4,2,null,null,null],\"check\":[257,200],\"top\":[1]}",
+      "{\"minutes\":[257,120,0,0,0],\"refs\":[4,2,null,null,null],\"check\":[257,120],\"top\":[1]}",
+      "{\"minutes\":[257,180,0,0,0],\"refs\":[4,2,null,null,null],\"check\":[257,180],\"top\":[1]}",
+      "{\"minutes\":[257,300,0,0,0],\"refs\":[4,2,null,null,null],\"check\":[300,257],\"top\":[2]}"
+    ],
+    "bts-1731-fix": [
+      "{\"minutes\":[280,0,55,17,33],\"refs\":[4,3,1,5,2],\"check\":[280,55],\"top\":[1]}",
+      "{\"minutes\":[280,0,55,17,33],\"refs\":[4,3,1,5,2],\"check\":[55,17],\"top\":[1]}"
+    ],
+    "bts-1856-supplement": [
+      "{\"minutes\":[585,0,0,0,111],\"refs\":[3,1,4,5,2],\"check\":[585,111],\"top\":[1]}"
+    ],
+    "bts-1945-supplement": [
+      "{\"minutes\":[25,84,175,0,227],\"refs\":[3,2,4,5,1],\"check\":[227,175],\"top\":[5]}"
+    ],
+    "bts-2002-supplement": [
+      "{\"minutes\":[263,303,299,0,973],\"refs\":[5,1,4,3,2],\"check\":[303,299],\"top\":[1]}",
+      "{\"minutes\":[263,303,299,0,973],\"refs\":[5,1,4,3,2],\"check\":[973,null],\"top\":[5]}",
+      "{\"minutes\":[263,303,299,0,973],\"refs\":[5,1,4,3,2],\"check\":[973,2],\"top\":[5]}",
+      "{\"minutes\":[263,303,299,0,973],\"refs\":[5,1,4,3,2],\"check\":[973,3],\"top\":[5]}"
+    ],
+    "bts-2036-retain": [
+      "{\"minutes\":[321,0,362,0,275],\"refs\":[5,1,2,4,3],\"check\":[362,321],\"top\":[3]}"
+    ],
+    "bts-211-fix": [
+      "{\"minutes\":[0,0,52,0,0],\"refs\":[2,1,3,5,4],\"check\":[52,52],\"top\":[]}",
+      "{\"minutes\":[0,0,52,0,0],\"refs\":[2,1,3,4,5],\"check\":[52,0],\"top\":[3]}",
+      "{\"minutes\":[0,0,52,0,0],\"refs\":[2,1,5,4,5],\"check\":[52,0],\"top\":[3]}",
+      "{\"minutes\":[0,0,52,0,0],\"refs\":[2,1,6,4,5],\"check\":[52,0],\"top\":[3]}",
+      "{\"minutes\":[0,0,0,0,0],\"refs\":[2,1,5,4,5],\"check\":[0,3],\"top\":[]}"
+    ],
+    "bts-2320-supplement": [
+      "{\"minutes\":[69,29,53,0,170],\"refs\":[1,3,2,5,4],\"check\":[170,69],\"top\":[5]}"
+    ],
+    "bts-2341-fix": [
+      "{\"minutes\":[230,92,219,0,1515],\"refs\":[1,2,3,4,5],\"check\":[1515,219],\"top\":[5]}"
+    ],
+    "bts-2549-initial": [
+      "{\"minutes\":[942,9,22,0,123],\"refs\":[3,2,4,2,5],\"check\":[942,123],\"top\":[3]}",
+      "{\"minutes\":[942,9,22,0,123],\"refs\":[3,2,4,2,5],\"check\":[942,null],\"top\":[]}",
+      "{\"minutes\":[942,22,22,0,123],\"refs\":[3,4,4,2,5],\"check\":[942,22],\"top\":[3]}",
+      "{\"minutes\":[942,22,0,0,123],\"refs\":[3,4,2,2,5],\"check\":[942,22],\"top\":[3]}"
+    ],
+    "bts-2689-supersede": [
+      "{\"minutes\":[1467,66,1031,0,3785],\"refs\":[5,1,2,6,null],\"check\":[1467,1031],\"top\":[5]}",
+      "{\"minutes\":[1467,66,1031,0,3785],\"refs\":[5,1,2,6,4],\"check\":[3785,1467],\"top\":[5]}"
+    ],
+    "bts-2792-supersede": [
+      "{\"minutes\":[1779,0,143,40,2141],\"refs\":[2,5,4,1,3],\"check\":[2141,1779],\"top\":[5]}"
+    ],
+    "bts-2955-missing": [
+      "{\"minutes\":[1700,163,21,973,null],\"refs\":[1,2,3,4,null],\"check\":[1700,973],\"top\":[1]}",
+      "{\"minutes\":[1700,163,21,973,0],\"refs\":[1,2,3,4,0],\"check\":[1700,973],\"top\":[1]}",
+      "{\"minutes\":[1700,163,21,973,null],\"refs\":[1,2,3,4,0],\"check\":[1700,973],\"top\":[1]}"
+    ],
+    "bts-3021-initial": [
+      "{\"minutes\":[758,15,156,0,883],\"refs\":[4,1,3,2,5],\"check\":[883,758],\"top\":[5]}",
+      "{\"minutes\":[758,15,0,0,883],\"refs\":[4,1,3,2,5],\"check\":[883,758],\"top\":[5]}",
+      "{\"minutes\":[758,15,156,0,883],\"refs\":[4,1,2,3,5],\"check\":[883,758],\"top\":[5]}"
+    ],
+    "bts-325-initial": [
+      "{\"minutes\":[435,239,160,0,102],\"refs\":[2,1,3,4,5],\"check\":[435,239],\"top\":[1]}",
+      "{\"minutes\":[435,239,160,0,102],\"refs\":[2,1,3,5,4],\"check\":[435,239],\"top\":[1]}"
+    ],
+    "bts-350-unreported": [
+      "{\"minutes\":[null,null,null,null,null],\"refs\":[null,null,null,null,null],\"check\":[null,1,2,3,4,5],\"top\":[]}"
+    ],
+    "bts-367-unreported": [
+      "{\"minutes\":[null,null,null,null,null],\"refs\":[null,null,null,null,null],\"check\":[null,1,2,3,4,5],\"top\":[]}"
+    ],
+    "bts-446-supersede": [
+      "{\"minutes\":[0,0,0,0,17],\"refs\":[3,6,2,5,1],\"check\":[17,0],\"top\":[2]}",
+      "{\"minutes\":[17,0,0,0,0],\"refs\":[4,3,5,1,2],\"check\":[17,0],\"top\":[1]}",
+      "{\"minutes\":[17,0,0,0,0],\"refs\":[4,3,2,5,1],\"check\":[17,0],\"top\":[1]}",
+      "{\"minutes\":[0,17,0,0,0],\"refs\":[3,4,2,5,1],\"check\":[17,2],\"top\":[1]}"
+    ],
+    "bts-476-fix": [
+      "{\"minutes\":[0,0,38,0,0],\"refs\":[1,3,4,5,2],\"check\":[38,2],\"top\":[3]}",
+      "{\"minutes\":[0,0,38,0,0],\"refs\":[1,3,4,5,2],\"check\":[38,null],\"top\":[]}"
+    ],
+    "bts-517-fix": [
+      "{\"minutes\":[0,0,25,0,17],\"refs\":[3,2,1,5,4],\"check\":[25,17],\"top\":[3]}"
+    ],
+    "bts-685-supersede": [
+      "{\"minutes\":[0,0,0,0,17],\"refs\":[4,6,5,3,2],\"check\":[17,2],\"top\":[2]}",
+      "{\"minutes\":[0,0,0,0,17],\"refs\":[4,6,5,3,1],\"check\":[17,2],\"top\":[1]}"
+    ],
+    "bts-901-missing": [
+      "{\"minutes\":[17,142,96,0,0],\"refs\":[3,2,3,1,2],\"check\":[142,96],\"top\":[2]}",
+      "{\"minutes\":[17,0,96,0,142],\"refs\":[3,2,5,3,2],\"check\":[96,17],\"top\":[5]}"
+    ],
+    "bts-982-retain": [
+      "{\"minutes\":[456,126,270,0,109],\"refs\":[4,3,1,2,5],\"check\":[270,126],\"top\":[3]}"
+    ],
+    "bts-998-missing": [
+      "{\"minutes\":[0,0,30,0,0],\"refs\":[1,2,3,4,2],\"check\":[30,0],\"top\":[]}",
+      "{\"minutes\":[0,0,30,0,0],\"refs\":[null,null,3,0,0],\"check\":[30,0],\"top\":[]}",
+      "{\"minutes\":[0,30,0,0,0],\"refs\":[null,3,0,0,0],\"check\":[30,2],\"top\":[2]}",
+      "{\"minutes\":[0,20,0,0,0],\"refs\":[null,2,0,0,0],\"check\":[20,2],\"top\":[2]}"
+    ]
+  },
+  "train": [
+    "bts-1543-supplement",
+    "bts-901-missing",
+    "bts-2341-fix",
+    "bts-2002-supplement",
+    "bts-1169-missing",
+    "bts-2549-initial",
+    "bts-446-supersede",
+    "bts-1731-fix",
+    "bts-2689-supersede",
+    "bts-982-retain",
+    "bts-1074-initial",
+    "bts-1264-retain",
+    "bts-367-unreported",
+    "bts-350-unreported",
+    "bts-1945-supplement",
+    "bts-1284-supersede",
+    "bts-1552-retain",
+    "bts-1532-missing",
+    "bts-211-fix",
+    "bts-325-initial",
+    "bts-2792-supersede",
+    "bts-117-retain",
+    "bts-1346-initial",
+    "bts-1655-missing",
+    "bts-517-fix",
+    "bts-1856-supplement",
+    "bts-3021-initial",
+    "bts-2955-missing",
+    "bts-2320-supplement",
+    "bts-1082-retain",
+    "bts-476-fix",
+    "bts-685-supersede",
+    "bts-2036-retain",
+    "bts-998-missing",
+    "bts-1224-supplement",
+    "bts-3257-fix",
+    "bts-650-supersede",
+    "bts-1568-initial",
+    "bts-2668-supersede",
+    "bts-681-supplement",
+    "bts-2257-fix",
+    "bts-354-initial",
+    "bts-1859-retain",
+    "bts-522-missing",
+    "bts-342-unreported",
+    "bts-3005-initial",
+    "bts-301-missing",
+    "bts-1227-supersede",
+    "bts-2130-supplement",
+    "bts-2805-fix",
+    "bts-52-retain",
+    "bts-1754-supersede",
+    "bts-2648-missing",
+    "bts-667-supplement",
+    "bts-409-retain",
+    "bts-1428-initial",
+    "bts-2132-fix",
+    "bts-1075-initial",
+    "bts-2158-supplement",
+    "bts-240-missing",
+    "bts-2144-supersede",
+    "bts-2357-fix",
+    "bts-1918-retain",
+    "bts-3323-missing",
+    "bts-1600-supersede",
+    "bts-2615-fix",
+    "bts-857-supplement",
+    "bts-2388-retain",
+    "bts-878-initial",
+    "bts-497-missing",
+    "bts-2089-retain",
+    "bts-1251-initial",
+    "bts-1222-supersede",
+    "bts-3059-supplement",
+    "bts-1805-fix",
+    "bts-1646-retain",
+    "bts-1905-fix",
+    "bts-2444-supplement",
+    "bts-2605-supersede",
+    "bts-389-missing",
+    "bts-2145-initial",
+    "bts-1420-initial",
+    "bts-784-supersede",
+    "bts-2275-fix",
+    "bts-1014-supplement",
+    "bts-2209-retain",
+    "bts-1175-missing",
+    "bts-762-supplement",
+    "bts-1406-missing",
+    "bts-820-fix",
+    "bts-3054-initial",
+    "bts-292-supersede",
+    "bts-440-retain",
+    "bts-1688-initial",
+    "bts-2796-retain",
+    "bts-1184-supersede",
+    "bts-1843-fix",
+    "bts-2723-supplement",
+    "bts-430-missing",
+    "bts-1148-unreported",
+    "bts-938-fix",
+    "bts-2738-retain",
+    "bts-2226-supplement",
+    "bts-768-missing",
+    "bts-1384-supersede",
+    "bts-708-initial",
+    "bts-2230-supplement",
+    "bts-3103-supersede",
+    "bts-731-initial",
+    "bts-1350-missing",
+    "bts-2142-retain",
+    "bts-1504-fix",
+    "bts-3206-retain",
+    "bts-1915-supplement",
+    "bts-235-initial",
+    "bts-57-supersede",
+    "bts-2852-missing",
+    "bts-3024-fix",
+    "bts-2161-missing",
+    "bts-890-supplement",
+    "bts-818-retain",
+    "bts-1873-supersede",
+    "bts-1651-fix",
+    "bts-1774-initial",
+    "bts-563-missing",
+    "bts-616-supplement",
+    "bts-2479-initial",
+    "bts-1294-supersede",
+    "bts-600-retain",
+    "bts-245-fix",
+    "bts-2352-fix",
+    "bts-523-retain",
+    "bts-2835-supersede",
+    "bts-3150-missing",
+    "bts-2531-initial",
+    "bts-1618-supplement",
+    "bts-3208-supplement",
+    "bts-1376-retain",
+    "bts-1803-missing",
+    "bts-2268-fix",
+    "bts-2008-supersede",
+    "bts-2720-initial",
+    "bts-2735-supplement",
+    "bts-2991-retain",
+    "bts-1828-missing",
+    "bts-1834-fix",
+    "bts-673-initial",
+    "bts-1739-supersede",
+    "bts-1901-initial",
+    "bts-459-retain",
+    "bts-3091-supersede",
+    "bts-2069-fix",
+    "bts-112-supplement",
+    "bts-780-missing",
+    "bts-1993-supersede",
+    "bts-1521-supplement",
+    "bts-721-initial",
+    "bts-1874-retain",
+    "bts-1542-fix",
+    "bts-773-missing",
+    "bts-3119-fix",
+    "bts-2228-retain",
+    "bts-3104-missing",
+    "bts-1046-initial",
+    "bts-534-supplement",
+    "bts-1318-supersede",
+    "bts-1388-supplement",
+    "bts-2522-missing",
+    "bts-1073-retain",
+    "bts-2904-fix",
+    "bts-2122-initial",
+    "bts-6-supersede",
+    "bts-958-unreported",
+    "bts-2726-fix",
+    "bts-2314-missing",
+    "bts-2094-supplement",
+    "bts-699-supersede",
+    "bts-1241-retain",
+    "bts-3040-initial",
+    "bts-593-supersede",
+    "bts-1400-retain",
+    "bts-829-supplement",
+    "bts-3317-initial",
+    "bts-403-missing",
+    "bts-635-fix",
+    "bts-2270-missing",
+    "bts-1167-fix",
+    "bts-1036-supersede",
+    "bts-2042-retain",
+    "bts-2172-supplement",
+    "bts-874-initial",
+    "bts-2207-supplement",
+    "bts-2425-retain",
+    "bts-1166-fix",
+    "bts-1965-initial",
+    "bts-1186-supersede",
+    "bts-1866-missing",
+    "bts-1019-fix",
+    "bts-1278-initial",
+    "bts-287-supplement",
+    "bts-2478-missing",
+    "bts-1804-supersede",
+    "bts-2887-retain"
+  ]
+}

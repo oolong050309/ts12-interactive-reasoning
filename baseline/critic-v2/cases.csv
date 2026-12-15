@@ -1,0 +1,22 @@
+﻿id,kind,stop,revisions,first_hint,flagged,no_hint,first,first_check,first_top,first_all,final,final_check,final_top,final_all,fixed,broken,critic_has_error,critic_alarm,critic_outcome,critic_feedback_status,critic_cross_field,critic_format_false_positive,critic_location_exact,critic_issue_exact,critic_text_exact,critic_expected_issues,critic_claimed_issues
+bts-1300-retain,retain,no_hint,0,No hint,False,True,True,True,True,True,True,True,True,True,False,False,False,False,tn,no_hint,False,False,True,True,True,,
+bts-2715-missing,missing,no_hint,0,No hint,False,True,False,False,False,False,False,False,False,False,False,False,True,False,fn,no_hint,True,False,False,False,False,check.0=有多余项|minutes.4=有多余项|refs.2=有误|refs.3=有误|refs.4=有多余项|refs.5=有误|top.0=有多余项,
+bts-1705-fix,fix,no_hint,0,No hint,False,True,True,False,True,False,True,False,True,False,False,False,True,False,fn,no_hint,False,False,False,False,False,check.0=有误,
+bts-2958-supplement,supplement,no_hint,0,No hint,False,True,True,False,True,False,True,False,True,False,False,False,True,False,fn,no_hint,False,False,False,False,False,check.0=有误,
+bts-2243-supersede,supersede,no_hint,0,No hint,False,True,True,True,True,True,True,True,True,True,False,False,False,False,tn,no_hint,False,False,True,True,True,,
+bts-1311-initial,initial,no_hint,0,No hint,False,True,False,True,True,False,False,True,True,False,False,False,True,False,fn,no_hint,False,False,False,False,False,refs.2=有误|refs.4=有误,
+bts-1285-unreported,unreported,no_hint,0,No hint,False,True,False,False,True,False,False,False,True,False,False,False,True,False,fn,no_hint,True,False,False,False,False,check.0=有缺项|refs.3=有多余项|refs.4=有多余项|refs.5=有多余项,
+bts-1141-retain,retain,no_hint,0,No hint,False,True,True,True,True,True,True,True,True,True,False,False,False,False,tn,no_hint,False,False,True,True,True,,
+bts-885-fix,fix,no_hint,0,No hint,False,True,False,False,True,False,False,False,True,False,False,False,True,False,fn,no_hint,True,False,False,False,False,check.0=有误|minutes.1=有误|minutes.5=有误|refs.1=有误,
+bts-833-supersede,supersede,no_hint,0,No hint,False,True,True,True,True,True,True,True,True,True,False,False,False,False,tn,no_hint,False,False,True,True,True,,
+bts-2248-fix,fix,no_hint,0,No hint,False,True,True,False,True,False,True,False,True,False,False,False,True,False,fn,no_hint,False,False,False,False,False,check.0=有误,
+bts-627-supplement,supplement,no_hint,0,No hint,False,True,True,True,True,True,True,True,True,True,False,False,False,False,tn,no_hint,False,False,True,True,True,,
+bts-2651-supplement,supplement,no_hint,0,No hint,False,True,True,True,True,True,True,True,True,True,False,False,False,False,tn,no_hint,False,False,True,True,True,,
+bts-2768-missing,missing,no_hint,0,No hint,False,True,False,False,False,False,False,False,False,False,False,False,True,False,fn,no_hint,True,False,False,False,False,check.0=有多余项|minutes.1=有多余项|minutes.2=有误|refs.1=有多余项|refs.2=有误|refs.3=有误|refs.5=有误|top.0=有多余项,
+bts-1801-missing,missing,no_hint,0,No hint,False,True,False,False,True,False,False,False,True,False,False,False,True,False,fn,no_hint,True,False,False,False,False,check.0=有误|minutes.1=有多余项|refs.2=有缺项|refs.3=有误|refs.4=有误|refs.5=有误,
+bts-2632-supersede,supersede,no_hint,0,No hint,False,True,True,False,True,False,True,False,True,False,False,False,True,False,fn,no_hint,False,False,False,False,False,check.0=有误,
+bts-560-retain,retain,no_hint,0,No hint,False,True,True,True,True,True,True,True,True,True,False,False,False,False,tn,no_hint,False,False,True,True,True,,
+bts-2413-initial,initial,repeated,1,航司运营、前序飞机晚到的延误分钟数有误，请核对最新材料中的数值。,True,False,False,True,True,False,False,True,True,False,False,False,True,True,tp,parsed,False,False,False,False,False,refs.2=有误|refs.4=有误,minutes.1=有误|minutes.5=有误
+bts-2133-initial,initial,no_hint,1,航司运营的材料编号有误，请核对最新的正式记录。,True,False,False,False,False,False,False,False,False,False,False,False,True,True,tp,parsed,True,False,False,False,False,check.0=有误|refs.2=有误|refs.4=有误|top.0=有误,refs.1=有误
+bts-2590-unreported,unreported,no_hint,0,No hint,False,True,False,False,True,False,False,False,True,False,False,False,True,False,fn,no_hint,True,False,False,False,False,check.0=有缺项|minutes.5=有多余项|refs.5=有多余项,
+bts-1265-unreported,unreported,no_hint,0,No hint,False,True,False,False,True,False,False,False,True,False,False,False,True,False,fn,no_hint,True,False,False,False,False,check.0=有缺项|refs.3=有多余项|refs.4=有多余项|refs.5=有多余项,

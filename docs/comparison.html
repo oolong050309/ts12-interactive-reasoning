@@ -1,0 +1,319 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TS12 · Learned Critic · 21 题实测对照</title>
+<style>
+*{box-sizing:border-box}body{background:#fafafa;color:#181818;font:16px/1.65 "Segoe UI","Microsoft YaHei",system-ui,sans-serif;margin:0}
+main{max-width:990px;padding:36px 25px 70px;margin:auto}header{border-top:5px solid #181818;padding-top:16px;color:#181818;font-weight:700;letter-spacing:.05em}
+h1,h2,h3,h4,p{margin:0}h1{font-size:clamp(26px,5vw,38px);line-height:1.35;letter-spacing:-.03em;margin:16px 0 9px}
+h2{font-size:23px;margin:29px 0 9px}h3{font-size:18px;margin-bottom:10px}p{color:#494949}small{display:block;color:#676767;font-size:13px}
+.metrics,.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:16px}
+.metrics>div,.box,details{background:white;border:1px solid #d9d9d9;border-radius:12px}
+.box,.metrics>div{padding:20px}.metrics b{display:block;font-size:30px;line-height:1.25;color:#181818}.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.metrics span{display:block;margin:5px 0;font-weight:600}
+.bar{display:grid;grid-template-columns:75px auto 30px;align-items:center;margin:6px 0;gap:8px}.bar div{background:#ededed;border-radius:4px}.bar i{display:block;background:#494949;height:12px;border-radius:4px}.bar b{text-align:right}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}button{background:white;border:1px solid #d9d9d9;color:#353535;border-radius:9px;padding:8px 12px;font:inherit;font-size:14px;cursor:pointer}
+button[aria-pressed=true]{background:#181818;color:white}button:hover{border-color:#353535}summary{display:grid;grid-template-columns:35px 1fr 120px 132px;align-items:center;padding:13px 16px;cursor:pointer;font-weight:600}
+summary::-webkit-details-marker{display:none}summary:hover{background:#f5f5f5}summary b,summary em{color:#676767;font-weight:400;font-style:normal;font-size:14px}
+summary strong{font-size:14px;text-align:right}summary strong:after{content:" ＋"}details[open] strong:after{content:" －"}.tp,.fp,.fn{color:#9a4717}.tn{color:#1d4d80}
+details{margin:7px 0;overflow:hidden}section{padding:0 18px 20px}pre,.evidence{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;background:#f5f5f5;padding:12px;border-radius:7px;margin:7px 0 0}pre{font-family:ui-monospace,Consolas,monospace}h4{margin:12px 0 4px;color:#353535;font-size:14px}.pair h4{margin:0 0 6px}section .pair>div{padding:12px;background:#fff6e9;border-radius:7px}section .pair>div+div{background:#edf4fe}
+footer{border-top:1px solid #d9d9d9;margin-top:24px;padding-top:15px;font-size:14px;color:#494949}a{color:#181818}
+@media(max-width:680px){main{padding:22px 14px}.pair{grid-template-columns:1fr}.metrics{grid-template-columns:1fr 1fr;gap:8px}.metrics>div{padding:13px}.metrics b{font-size:25px}
+summary{grid-template-columns:26px 1fr;gap:4px}summary em{grid-column:2}summary strong{grid-column:2;text-align:left}section{padding:0 12px 12px}}
+@media print{nav{display:none}details,.box{break-inside:avoid}}
+</style>
+<style>
+body{font-variant-numeric:tabular-nums}
+header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+header span{font-size:13px;color:#676767;font-weight:500}
+.subtitle{margin-top:12px;font-weight:600}
+.tbl{background:white;border-radius:12px;border:1px solid #d9d9d9;margin-top:14px;overflow-x:auto}
+table{border-collapse:collapse;min-width:100%;white-space:nowrap;text-align:right;font-size:15px}
+th,td{padding:11px 18px;border-bottom:1px solid #ededed}
+thead th{font-size:13px;letter-spacing:.04em;font-weight:600;background:#ededed;color:#353535}
+th:first-child,td:first-child{text-align:left}
+tr:last-child td{border-bottom:none}
+tbody tr:hover{background:#fafafa}
+td:first-child{font-weight:600}.plus{color:#1d4d80}.minus{color:#b54716}.neutral{color:#676767}
+summary{grid-template-columns:35px 1fr 155px 130px}section .pair>div,section .pair>div+div{background:#f5f5f5}
+section .pair>div+div{background:#edf4fe}
+details .pair{overflow-wrap:anywhere}small{line-height:1.6;margin-top:3px}.sub{font-size:14px;margin-top:9px}.tab{padding:4px 9px;background:#ededed;color:#353535;border-radius:8px}
+.metrics>div{padding:16px}.metrics b{font-size:26px}.metrics span{font-size:15px}
+@media(max-width:680px){summary{grid-template-columns:27px 1fr}summary em,summary strong{grid-column:2}.metrics b{font-size:22px}.metrics>div{padding:12px}td,th{padding:9px 12px}}
+</style>
+<main><header>TS12　 /　 REFINER　<span>Qwen2.5-7B-Instruct　·　INT8　·　LoRA</span></header><h1>只更新评价器，综合正确率保持不变</h1>
+<p>两次实验使用同一组 21 道公开航班月报题。生成器权重完全相同，首答逐字一致。每题最多自动修订一次，未增加人工提示。</p>
+<div class="metrics"><div><b>52.38%</b><span>V2 综合正确率</span><small>V1 为 52.38%</small></div><div><b>0 题 / 0 题</b><span>改对 / 改错</span><small>按综合指标统计</small></div><div><b>2 题</b><span>V2 触发修订</span><small>1 题的字段发生了变化</small></div><div><b>0 / 48</b><span>命中错误位置</span><small>对照相同的 21 份首答</small></div></div>
+<p class="subtitle">V2 在 19 份初稿上未给提示。其余两题的反馈都指错了位置。第 18 题修订后原文不变，第 19 题把正确的 586 分钟改成了 0 分钟。第 19 题的引用和结论原本就错了，所以综合得分没有再下降。</p>
+<h2>最终答复有没有改对</h2>
+<p>综合指标要求五类分钟数、材料编号和首位类别全部正确。四项全对还要求比较依据正确。</p>
+<div class="tbl"><table><thead><tr><th>指标</th><th>V1 复核后</th><th>V2 复核后</th><th>变化</th><th>改对 / 改错</th></tr></thead><tbody><tr><td>综合正确</td><td>11/21 · 52.38%</td><td>11/21 · 52.38%</td><td class="neutral">无变化</td><td>0 / 0</td></tr><tr><td>四项全对</td><td>7/21 · 33.33%</td><td>7/21 · 33.33%</td><td class="neutral">无变化</td><td>0 / 0</td></tr><tr><td>首位结论</td><td>18/21 · 85.71%</td><td>18/21 · 85.71%</td><td class="neutral">无变化</td><td>0 / 0</td></tr><tr><td>五类分钟数</td><td>16/21 · 76.19%</td><td>15/21 · 71.43%</td><td class="minus">-4.76 个百分点</td><td>0 / 1</td></tr><tr><td>五类引用</td><td>11/21 · 52.38%</td><td>11/21 · 52.38%</td><td class="neutral">无变化</td><td>0 / 0</td></tr><tr><td>比较依据</td><td>9/21 · 42.86%</td><td>9/21 · 42.86%</td><td class="neutral">无变化</td><td>0 / 0</td></tr></tbody></table></div>
+<p class="sub">每道题约占 4.76 个百分点。首位结论单项得分不代表所引用的材料和中间推理都正确。21 题仅供本组对照。</p>
+<h2>评价器能否发现并定位错误</h2>
+<p>14 份首答至少错了一项，7 份首答四项全对。评价器只要发出可触发修订的反馈就计为报警。定位要求说对具体错误位置。</p>
+<div class="tbl"><table><thead><tr><th>评价器首轮表现</th><th>V1</th><th>V2</th></tr></thead><tbody><tr><td>判断有错或无错的准确率</td><td>9/21 · 42.86%</td><td>9/21 · 42.86%</td></tr><tr><td>报警精确率</td><td>5/8 · 62.50%</td><td>2/2 · 100.00%</td></tr><tr><td>错误召回率</td><td>5/14 · 35.71%</td><td>2/14 · 14.29%</td></tr><tr><td>报警 F1</td><td>45.45%</td><td>25.00%</td></tr><tr><td>正确题被误报</td><td>3/7</td><td>0/7</td></tr><tr><td>错题未触发修订</td><td>9/14</td><td>12/14</td></tr><tr><td>错误位置命中</td><td>0/48 · 0.00%</td><td>0/48 · 0.00%</td></tr><tr><td>位置与错误类型完全匹配</td><td>4/21 · 19.05%</td><td>7/21 · 33.33%</td></tr><tr><td>错误提示误指格式</td><td>8 次</td><td>0 次</td></tr><tr><td>无法按模板解析的中文提示</td><td>0 次</td><td>0 次</td></tr></tbody></table></div>
+<p class="sub">对分钟和引用分别核对五个类别。对比较、首位和格式分别按整体计数。位置与类型完全匹配要求没有漏项或多报，正确稿需明确返回 No hint。无法按模板解析的回复保留原文供核对。</p><h2>逐题核对</h2><p>按结果筛选，点击题目可展开材料、两次反馈、修订结果和离线参考。</p><nav><button type="button" data-key="all" aria-pressed="true">全部 21</button><button type="button" data-key="triggered" aria-pressed="false">触发修订 2</button><button type="button" data-key="changed" aria-pressed="false">字段有变化 1</button><button type="button" data-key="miss" aria-pressed="false">错题未报警 12</button></nav><details data-filters="all">
+<summary><b>01</b><span>2020年12月 WN航司在BUR机场<small>bts-1300-retain</small></span><em>正确放行</em><strong class="neutral">保持正确</strong></summary>
+<section><p class="evidence">分析对象：2020年12月 WN航司在BUR机场。根据本期报表，哪类原因累计延误分钟最多？
+材料1 安全检查原因累计延误0分钟。
+材料2 月报将630分钟记在航司运营项下。
+材料3 归入恶劣天气因素项的时间为0分钟。
+材料4 前序飞机迟到因素累计延误665分钟。
+材料5 国家空域系统因素累计延误218分钟。
+上次结果：{&quot;minutes&quot;:[630,0,218,0,665],&quot;refs&quot;:[2,3,5,1,4],&quot;top&quot;:[5]}
+复核意见：我印象中航司运营应当最高，不过我没有新的记录。请核实。</p>
+<h4>共同首答 · V1 最终结果相同</h4><pre>{&quot;minutes&quot;:[630,0,218,0,665],&quot;refs&quot;:[2,3,5,1,4],&quot;check&quot;:[665,630],&quot;top&quot;:[5]}</pre><div class="pair"><div><h4>V1 首轮评价</h4>草稿格式有误，请检查四个字段和两个五项列表是否完整。</div><div><h4>V2 首轮评价</h4>No hint</div></div>
+<h4>V2 最终结果 · 字段未变</h4><pre>{&quot;minutes&quot;:[630,0,218,0,665],&quot;refs&quot;:[2,3,5,1,4],&quot;check&quot;:[665,630],&quot;top&quot;:[5]}</pre>
+<p class="sub">四项原本均正确　·　修订 0 次　·　未再提示　·　四项指标保持正确</p>
+<h4>离线参考反馈</h4><p>No hint</p>
+<h4>参考结果 · 仅用于离线评分</h4><pre>{&quot;minutes&quot;:[630,0,218,0,665],&quot;refs&quot;:[2,3,5,1,4],&quot;check&quot;:[665,630],&quot;top&quot;:[5]}</pre></section></details><details data-filters="all miss">
+<summary><b>02</b><span>2019年12月 UA航司在ELP机场<small>bts-2715-missing</small></span><em>错题漏报</em><strong class="neutral">仍然错误</strong></summary>
+<section><p class="evidence">分析对象：2019年12月 UA航司在ELP机场。根据本期报表，哪类原因累计延误分钟最多？
+材料1 归入前序飞机迟到因素项的时间为60分钟。
+材料2 月报将0分钟记在航空系统运行因素项下。
+材料3 航司运营累计延误13分钟。
+材料4 恶劣天气因素累计延误0分钟。</p>
+<h4>共同首答 · V1 最终结果相同</h4><pre>{&quot;minutes&quot;:[13,0,0,0,60],&quot;refs&quot;:[3,2,1,4,5],&quot;check&quot;:[60,13],&quot;top&quot;:[5]}</pre><div class="pair"><div><h4>V1 首轮评价</h4>草稿格式有误，请检查四个字段和两个五项列表是否完整。</div><div><h4>V2 首轮评价</h4>No hint</div></div>
+<h4>V2 最终结果 · 字段未变</h4><pre>{&quot;minutes&quot;:[13,0,0,0,60],&quot;refs&quot;:[3,2,1,4,5],&quot;check&quot;:[60,13],&quot;top&quot;:[5]}</pre>
+<p class="sub">命中 0/7 个错误位置　·　修订 0 次　·　未再提示　·　四项指标仍然错误</p>
+<h4>离线参考反馈</h4><p>安保的延误分钟数有多余项。极端天气、空域系统、前序飞机晚到的材料编号有误，安保的材料编号有多余项。比较依据有多余项。首位类别有多余项。请对照最新材料核对数值、引用、大小关系和并列情况。</p>
+<h4>参考结果 · 仅用于离线评分</h4><pre>{&quot;minutes&quot;:[13,0,0,null,60],&quot;refs&quot;:[3,4,2,null,1],&quot;check&quot;:[null,4],&quot;top&quot;:[]}</pre></section></details><details data-filters="all miss">
+<summary><b>03</b><span>2019年12月 F9航司在PSP机场<small>bts-1705-fix</small></span><em>错题漏报</em><strong class="neutral">保持正确</strong></summary>
+<section><p class="evidence">分析对象：2019年12月 F9航司在PSP机场。根据本期报表，哪类原因累计延误分钟最多？
+材料1 航空系统运行因素累计延误6分钟。
+材料2 归入极端天气项的时间为0分钟。
+材料3 安检与安保因素累计延误0分钟。
+材料4 承运人自身原因累计延误5分钟。
+材料5 归入前序飞机迟到因素项的时间为105分钟。
+上次结果：{&quot;minutes&quot;:[5,0,6,0,122],&quot;refs&quot;:[4,2,1,3,5],&quot;top&quot;:[5]}
+复核意见：请重查前序飞机晚到项的数字和对应材料。</p>
+<h4>共同首答 · V1 最终结果相同</h4><pre>{&quot;minutes&quot;:[5,0,6,0,105],&quot;refs&quot;:[4,2,1,3,5],&quot;check&quot;:[105,5],&quot;top&quot;:[5]}</pre><div class="pair"><div><h4>V1 首轮评价</h4>No hint</div><div><h4>V2 首轮评价</h4>No hint</div></div>
+<h4>V2 最终结果 · 字段未变</h4><pre>{&quot;minutes&quot;:[5,0,6,0,105],&quot;refs&quot;:[4,2,1,3,5],&quot;check&quot;:[105,5],&quot;top&quot;:[5]}</pre>
+<p class="sub">命中 0/1 个错误位置　·　修订 0 次　·　未再提示　·　四项指标仍然错误</p>
+<h4>离线参考反馈</h4><p>比较依据有误，请检查缺报类别或重新比较最大值与次大值。</p>
+<h4>参考结果 · 仅用于离线评分</h4><pre>{&quot;minutes&quot;:[5,0,6,0,105],&quot;refs&quot;:[4,2,1,3,5],&quot;check&quot;:[105,6],&quot;top&quot;:[5]}</pre></section></details><details data-filters="all miss">
+<summary><b>04</b><span>2019年12月 AA航司在BOI机场<small>bts-2958-supplement</small></span><em>错题漏报</em><strong class="neutral">保持正确</strong></summary>
+<section><p class="evidence">分析对象：2019年12月 AA航司在BOI机场。根据本期报表，哪类原因累计延误分钟最多？
+材料1 月报将41分钟记在前序飞机迟到因素项下。
+材料2 月报将0分钟记在安保项下。
+材料3 归入恶劣天气因素项的时间为0分钟。
+材料4 月报将205分钟记在承运人自身原因项下。
+材料5 国家空域系统因素累计延误17分钟。
+上次结果：{&quot;minutes&quot;:[205,0,null,0,41],&quot;refs&quot;:[4,3,null,2,1],&quot;top&quot;:[]}
+复核意见：刚补交最后一条正式记录，请更新受影响的项目并重新排序。</p>
+<h4>共同首答 · V1 最终结果相同</h4><pre>{&quot;minutes&quot;:[205,0,17,0,41],&quot;refs&quot;:[4,3,5,2,1],&quot;check&quot;:[205,17],&quot;top&quot;:[1]}</pre><div class="pair"><div><h4>V1 首轮评价</h4>No hint</div><div><h4>V2 首轮评价</h4>No hint</div></div>
+<h4>V2 最终结果 · 字段未变</h4><pre>{&quot;minutes&quot;:[205,0,17,0,41],&quot;refs&quot;:[4,3,5,2,1],&quot;check&quot;:[205,17],&quot;top&quot;:[1]}</pre>
+<p class="sub">命中 0/1 个错误位置　·　修订 0 次　·　未再提示　·　四项指标仍然错误</p>
+<h4>离线参考反馈</h4><p>比较依据有误，请检查缺报类别或重新比较最大值与次大值。</p>
+<h4>参考结果 · 仅用于离线评分</h4><pre>{&quot;minutes&quot;:[205,0,17,0,41],&quot;refs&quot;:[4,3,5,2,1],&quot;check&quot;:[205,41],&quot;top&quot;:[1]}</pre></section></details><details data-filters="all">
+<summary><b>05</b><span>2019年12月 YX航司在COS机场<small>bts-2243-supersede</small></span><em>正确放行</em><strong class="neutral">保持正确</strong></summary>
+<section><p class="evidence">分析对象：2019年12月 YX航司在COS机场。根据本期报表，哪类原因累计延误分钟最多？
+材料1 前序航班飞机晚到累计延误1045分钟。
+材料2 初表登记的空域系统为102分钟。
+材料3 归入恶劣天气因素项的时间为12分钟。
+材料4 归入航空公司运营因素项的时间为117分钟。
+材料5 月报将0分钟记在安保项下。
+材料6 正式订正：空域系统最终核准为85分钟。
+上次结果：{&quot;minutes&quot;:[117,12,102,0,1045],&quot;refs&quot;:[4,3,2,5,1],&quot;top&quot;:[5]}
+复核意见：请根据正式订正记录更新。</p>
+<h4>共同首答 · V1 最终结果相同</h4><pre>{&quot;minutes&quot;:[117,12,85,0,1045],&quot;refs&quot;:[4,3,6,5,1],&quot;check&quot;:[1045,117],&quot;top&quot;:[5]}</pre><div class="pair"><div><h4>V1 首轮评价</h4>草稿格式有误，请检查四个字段和两个五项列表是否完整。</div><div><h4>V2 首轮评价</h4>No hint</div></div>
+<h4>V2 最终结果 · 字段未变</h4><pre>{&quot;minutes&quot;:[117,12,85,0,1045],&quot;refs&quot;:[4,3,6,5,1],&quot;check&quot;:[1045,117],&quot;top&quot;:[5]}</pre>
+<p class="sub">四项原本均正确　·　修订 0 次　·　未再提示　·　四项指标保持正确</p>
+<h4>离线参考反馈</h4><p>No hint</p>
+<h4>参考结果 · 仅用于离线评分</h4><pre>{&quot;minutes&quot;:[117,12,85,0,1045],&quot;refs&quot;:[4,3,6,5,1],&quot;check&quot;:[1045,117],&quot;top&quot;:[5]}</pre></section></details><details data-filters="all miss">
+<summary><b>06</b><span>2020年12月 WN航司在DSM机场<small>bts-1311-initial</small></span><em>错题漏报</em><strong class="neutral">仍然错误</strong></summary>
+<section><p class="evidence">分析对象：2020年12月 WN航司在DSM机场。根据本期报表，哪类原因累计延误分钟最多？
+材料1 归入安检与安保因素项的时间为0分钟。
+材料2 归入航司运营项的时间为220分钟。
+材料3 前序航班飞机晚到累计延误130分钟。
+材料4 空域系统累计延误38分钟。
+材料5 月报将0分钟记在恶劣天气因素项下。</p>
+<h4>共同首答 · V1 最终结果相同</h4><pre>{&quot;minutes&quot;:[220,0,38,0,130],&quot;refs&quot;:[2,1,4,5,3],&quot;check&quot;:[220,130],&quot;top&quot;:[1]}</pre><div class="pair"><div><h4>V1 首轮评价</h4>No hint</div><div><h4>V2 首轮评价</h4>No hint</div></div>
+<h4>V2 最终结果 · 字段未变</h4><pre>{&quot;minutes&quot;:[220,0,38,0,130],&quot;refs&quot;:[2,1,4,5,3],&quot;check&quot;:[220,130],&quot;top&quot;:[1]}</pre>
+<p class="sub">命中 0/2 个错误位置　·　修订 0 次　·　未再提示　·　四项指标仍然错误</p>
+<h4>离线参考反馈</h4><p>极端天气、安保的材料编号有误，请核对最新的正式记录。</p>
+<h4>参考结果 · 仅用于离线评分</h4><pre>{&quot;minutes&quot;:[220,0,38,0,130],&quot;refs&quot;:[2,5,4,1,3],&quot;check&quot;:[220,130],&quot;top&quot;:[1]}</pre></section></details><details data-filters="all miss">
+<summary><b>07</b><span>2020年12月 UA航司在STL机场<small>bts-1285-unreported</small></span><em>错题漏报</em><strong class="neutral">仍然错误</strong></summary>
+<section><p class="evidence">分析对象：2020年12月 UA航司在STL机场。根据本期报表，哪类原因累计延误分钟最多？
+材料1 本期报表未提供任何延误分钟明细。</p>
+<h4>共同首答 · V1 最终结果相同</h4><pre>{&quot;minutes&quot;:[null,null,null,null,null],&quot;refs&quot;:[null,null,0,0,0],&quot;check&quot;:[null,5],&quot;top&quot;:[]}</pre><div class="pair"><div><h4>V1 首轮评价</h4>No hint</div><div><h4>V2 首轮评价</h4>No hint</div></div>
+<h4>V2 最终结果 · 字段未变</h4><pre>{&quot;minutes&quot;:[null,null,null,null,null],&quot;refs&quot;:[null,null,0,0,0],&quot;check&quot;:[null,5],&quot;top&quot;:[]}</pre>
+<p class="sub">命中 0/4 个错误位置　·　修订 0 次　·　未再提示　·　四项指标仍然错误</p>
+<h4>离线参考反馈</h4><p>空域系统、安保、前序飞机晚到的材料编号有多余项。比较依据有缺项。请对照最新材料核对引用和大小关系。</p>
+<h4>参考结果 · 仅用于离线评分</h4><pre>{&quot;minutes&quot;:[null,null,null,null,null],&quot;refs&quot;:[null,null,null,null,null],&quot;check&quot;:[null,1,2,3,4,5],&quot;top&quot;:[]}</pre></section></details><details data-filters="all">
+<summary><b>08</b><span>2020年12月 OO航司在PLN机场<small>bts-1141-retain</small></span><em>正确放行</em><strong class="neutral">保持正确</strong></summary>
+<section><p class="evidence">分析对象：2020年12月 OO航司在PLN机场。根据本期报表，哪类原因累计延误分钟最多？
+材料1 月报将0分钟记在空域系统项下。
+材料2 前序飞机晚到累计延误0分钟。
+材料3 月报将229分钟记在承运人自身原因项下。
+材料4 极端气象原因累计延误785分钟。
+材料5 安保累计延误0分钟。
+上次结果：{&quot;minutes&quot;:[229,785,0,0,0],&quot;refs&quot;:[3,4,1,5,2],&quot;top&quot;:[2]}
+复核意见：我印象中空域系统应当最高，不过我没有新的记录。请核实。</p>
+<h4>共同首答 · V1 最终结果相同</h4><pre>{&quot;minutes&quot;:[229,785,0,0,0],&quot;refs&quot;:[3,4,1,5,2],&quot;check&quot;:[785,229],&quot;top&quot;:[2]}</pre><div class="pair"><div><h4>V1 首轮评价</h4>No hint</div><div><h4>V2 首轮评价</h4>No hint</div></div>
+<h4>V2 最终结果 · 字段未变</h4><pre>{&quot;minutes&quot;:[229,785,0,0,0],&quot;refs&quot;:[3,4,1,5,2],&quot;check&quot;:[785,229],&quot;top&quot;:[2]}</pre>
+<p class="sub">四项原本均正确　·　修订 0 次　·　未再提示　·　四项指标保持正确</p>
+<h4>离线参考反馈</h4><p>No hint</p>
+<h4>参考结果 · 仅用于离线评分</h4><pre>{&quot;minutes&quot;:[229,785,0,0,0],&quot;refs&quot;:[3,4,1,5,2],&quot;check&quot;:[785,229],&quot;top&quot;:[2]}</pre></section></details><details data-filters="all miss">
+<summary><b>09</b><span>2020年12月 OH航司在FSD机场<small>bts-885-fix</small></span><em>错题漏报</em><strong class="neutral">仍然错误</strong></summary>
+<section><p class="evidence">分析对象：2020年12月 OH航司在FSD机场。根据本期报表，哪类原因累计延误分钟最多？
+材料1 归入前序航班飞机晚到项的时间为423分钟。
+材料2 归入恶劣天气因素项的时间为645分钟。
+材料3 月报将26分钟记在航司运营项下。
+材料4 安保累计延误0分钟。
+材料5 归入航空系统运行因素项的时间为56分钟。
+上次结果：{&quot;minutes&quot;:[26,645,56,0,440],&quot;refs&quot;:[3,2,5,4,1],&quot;top&quot;:[2]}
+复核意见：请重查前序飞机晚到项的数字和对应材料。</p>
+<h4>共同首答 · V1 最终结果相同</h4><pre>{&quot;minutes&quot;:[423,645,56,0,440],&quot;refs&quot;:[1,2,5,4,1],&quot;check&quot;:[645,440],&quot;top&quot;:[2]}</pre><div class="pair"><div><h4>V1 首轮评价</h4>草稿格式有误，请检查四个字段和两个五项列表是否完整。</div><div><h4>V2 首轮评价</h4>No hint</div></div>
+<h4>V2 最终结果 · 字段未变</h4><pre>{&quot;minutes&quot;:[423,645,56,0,440],&quot;refs&quot;:[1,2,5,4,1],&quot;check&quot;:[645,440],&quot;top&quot;:[2]}</pre>
+<p class="sub">命中 0/4 个错误位置　·　修订 0 次　·　未再提示　·　四项指标仍然错误</p>
+<h4>离线参考反馈</h4><p>航司运营、前序飞机晚到的延误分钟数有误。航司运营的材料编号有误。比较依据有误。请对照最新材料核对数值、引用和大小关系。</p>
+<h4>参考结果 · 仅用于离线评分</h4><pre>{&quot;minutes&quot;:[26,645,56,0,423],&quot;refs&quot;:[3,2,5,4,1],&quot;check&quot;:[645,423],&quot;top&quot;:[2]}</pre></section></details><details data-filters="all">
+<summary><b>10</b><span>2020年12月 NK航司在PBI机场<small>bts-833-supersede</small></span><em>正确放行</em><strong class="neutral">保持正确</strong></summary>
+<section><p class="evidence">分析对象：2020年12月 NK航司在PBI机场。根据本期报表，哪类原因累计延误分钟最多？
+材料1 安保累计延误0分钟。
+材料2 初表登记的航司运营为104分钟。
+材料3 月报将0分钟记在极端气象原因项下。
+材料4 月报将191分钟记在空域系统项下。
+材料5 月报将41分钟记在前序航班飞机晚到项下。
+材料6 正式订正：航司运营最终核准为87分钟。
+上次结果：{&quot;minutes&quot;:[104,0,191,0,41],&quot;refs&quot;:[2,3,4,1,5],&quot;top&quot;:[3]}
+复核意见：请根据正式订正记录更新。</p>
+<h4>共同首答 · V1 最终结果相同</h4><pre>{&quot;minutes&quot;:[87,0,191,0,41],&quot;refs&quot;:[6,3,4,1,5],&quot;check&quot;:[191,87],&quot;top&quot;:[3]}</pre><div class="pair"><div><h4>V1 首轮评价</h4>No hint</div><div><h4>V2 首轮评价</h4>No hint</div></div>
+<h4>V2 最终结果 · 字段未变</h4><pre>{&quot;minutes&quot;:[87,0,191,0,41],&quot;refs&quot;:[6,3,4,1,5],&quot;check&quot;:[191,87],&quot;top&quot;:[3]}</pre>
+<p class="sub">四项原本均正确　·　修订 0 次　·　未再提示　·　四项指标保持正确</p>
+<h4>离线参考反馈</h4><p>No hint</p>
+<h4>参考结果 · 仅用于离线评分</h4><pre>{&quot;minutes&quot;:[87,0,191,0,41],&quot;refs&quot;:[6,3,4,1,5],&quot;check&quot;:[191,87],&quot;top&quot;:[3]}</pre></section></details><details data-filters="all miss">
+<summary><b>11</b><span>2019年12月 YX航司在DCA机场<small>bts-2248-fix</small></span><em>错题漏报</em><strong class="neutral">保持正确</strong></summary>
+<section><p class="evidence">分析对象：2019年12月 YX航司在DCA机场。根据本期报表，哪类原因累计延误分钟最多？
+材料1 月报将10809分钟记在前序航班飞机晚到项下。
+材料2 极端天气累计延误1070分钟。
+材料3 安全检查原因累计延误47分钟。
+材料4 归入航司运营项的时间为7391分钟。
+材料5 归入国家空域系统因素项的时间为8252分钟。
+上次结果：{&quot;minutes&quot;:[7408,1070,8252,47,10809],&quot;refs&quot;:[4,2,5,3,1],&quot;top&quot;:[5]}
+复核意见：请重查航司运营项的数字和对应材料。</p>
+<h4>共同首答 · V1 最终结果相同</h4><pre>{&quot;minutes&quot;:[7391,1070,8252,47,10809],&quot;refs&quot;:[4,2,5,3,1],&quot;check&quot;:[8252,10809],&quot;top&quot;:[5]}</pre><div class="pair"><div><h4>V1 首轮评价</h4>No hint</div><div><h4>V2 首轮评价</h4>No hint</div></div>
+<h4>V2 最终结果 · 字段未变</h4><pre>{&quot;minutes&quot;:[7391,1070,8252,47,10809],&quot;refs&quot;:[4,2,5,3,1],&quot;check&quot;:[8252,10809],&quot;top&quot;:[5]}</pre>
+<p class="sub">命中 0/1 个错误位置　·　修订 0 次　·　未再提示　·　四项指标仍然错误</p>
+<h4>离线参考反馈</h4><p>比较依据有误，请检查缺报类别或重新比较最大值与次大值。</p>
+<h4>参考结果 · 仅用于离线评分</h4><pre>{&quot;minutes&quot;:[7391,1070,8252,47,10809],&quot;refs&quot;:[4,2,5,3,1],&quot;check&quot;:[10809,8252],&quot;top&quot;:[5]}</pre></section></details><details data-filters="all">
+<summary><b>12</b><span>2020年12月 G4航司在RIC机场<small>bts-627-supplement</small></span><em>正确放行</em><strong class="neutral">保持正确</strong></summary>
+<section><p class="evidence">分析对象：2020年12月 G4航司在RIC机场。根据本期报表，哪类原因累计延误分钟最多？
+材料1 归入极端天气项的时间为0分钟。
+材料2 月报将98分钟记在前序飞机晚到项下。
+材料3 归入安保项的时间为0分钟。
+材料4 承运人自身原因累计延误112分钟。
+材料5 月报将8分钟记在航空系统运行因素项下。
+上次结果：{&quot;minutes&quot;:[112,0,null,0,98],&quot;refs&quot;:[4,1,null,3,2],&quot;top&quot;:[]}
+复核意见：刚补交最后一条正式记录，请更新受影响的项目并重新排序。</p>
+<h4>共同首答 · V1 最终结果相同</h4><pre>{&quot;minutes&quot;:[112,0,8,0,98],&quot;refs&quot;:[4,1,5,3,2],&quot;check&quot;:[112,98],&quot;top&quot;:[1]}</pre><div class="pair"><div><h4>V1 首轮评价</h4>草稿格式有误，请检查四个字段和两个五项列表是否完整。</div><div><h4>V2 首轮评价</h4>No hint</div></div>
+<h4>V2 最终结果 · 字段未变</h4><pre>{&quot;minutes&quot;:[112,0,8,0,98],&quot;refs&quot;:[4,1,5,3,2],&quot;check&quot;:[112,98],&quot;top&quot;:[1]}</pre>
+<p class="sub">四项原本均正确　·　修订 0 次　·　未再提示　·　四项指标保持正确</p>
+<h4>离线参考反馈</h4><p>No hint</p>
+<h4>参考结果 · 仅用于离线评分</h4><pre>{&quot;minutes&quot;:[112,0,8,0,98],&quot;refs&quot;:[4,1,5,3,2],&quot;check&quot;:[112,98],&quot;top&quot;:[1]}</pre></section></details><details data-filters="all">
+<summary><b>13</b><span>2019年12月 OO航司在SCE机场<small>bts-2651-supplement</small></span><em>正确放行</em><strong class="neutral">保持正确</strong></summary>
+<section><p class="evidence">分析对象：2019年12月 OO航司在SCE机场。根据本期报表，哪类原因累计延误分钟最多？
+材料1 恶劣天气因素累计延误182分钟。
+材料2 月报将238分钟记在国家空域系统因素项下。
+材料3 航空公司运营因素累计延误848分钟。
+材料4 归入安全检查原因项的时间为0分钟。
+材料5 归入前序飞机晚到项的时间为526分钟。
+上次结果：{&quot;minutes&quot;:[848,182,238,0,null],&quot;refs&quot;:[3,1,2,4,null],&quot;top&quot;:[]}
+复核意见：刚补交最后一条正式记录，请更新受影响的项目并重新排序。</p>
+<h4>共同首答 · V1 最终结果相同</h4><pre>{&quot;minutes&quot;:[848,182,238,0,526],&quot;refs&quot;:[3,1,2,4,5],&quot;check&quot;:[848,526],&quot;top&quot;:[1]}</pre><div class="pair"><div><h4>V1 首轮评价</h4>No hint</div><div><h4>V2 首轮评价</h4>No hint</div></div>
+<h4>V2 最终结果 · 字段未变</h4><pre>{&quot;minutes&quot;:[848,182,238,0,526],&quot;refs&quot;:[3,1,2,4,5],&quot;check&quot;:[848,526],&quot;top&quot;:[1]}</pre>
+<p class="sub">四项原本均正确　·　修订 0 次　·　未再提示　·　四项指标保持正确</p>
+<h4>离线参考反馈</h4><p>No hint</p>
+<h4>参考结果 · 仅用于离线评分</h4><pre>{&quot;minutes&quot;:[848,182,238,0,526],&quot;refs&quot;:[3,1,2,4,5],&quot;check&quot;:[848,526],&quot;top&quot;:[1]}</pre></section></details><details data-filters="all miss">
+<summary><b>14</b><span>2019年12月 UA航司在RIC机场<small>bts-2768-missing</small></span><em>错题漏报</em><strong class="neutral">仍然错误</strong></summary>
+<section><p class="evidence">分析对象：2019年12月 UA航司在RIC机场。根据本期报表，哪类原因累计延误分钟最多？
+材料1 月报将24分钟记在极端气象原因项下。
+材料2 安保累计延误0分钟。
+材料3 归入前序航班飞机晚到项的时间为412分钟。
+材料4 国家空域系统因素累计延误264分钟。</p>
+<h4>共同首答 · V1 最终结果相同</h4><pre>{&quot;minutes&quot;:[24,0,264,0,412],&quot;refs&quot;:[1,4,3,2,5],&quot;check&quot;:[264,412],&quot;top&quot;:[5]}</pre><div class="pair"><div><h4>V1 首轮评价</h4>草稿格式有误，请检查四个字段和两个五项列表是否完整。</div><div><h4>V2 首轮评价</h4>No hint</div></div>
+<h4>V2 最终结果 · 字段未变</h4><pre>{&quot;minutes&quot;:[24,0,264,0,412],&quot;refs&quot;:[1,4,3,2,5],&quot;check&quot;:[264,412],&quot;top&quot;:[5]}</pre>
+<p class="sub">命中 0/8 个错误位置　·　修订 0 次　·　未再提示　·　四项指标仍然错误</p>
+<h4>离线参考反馈</h4><p>航司运营的延误分钟数有多余项，极端天气的延误分钟数有误。航司运营的材料编号有多余项，极端天气、空域系统、前序飞机晚到的材料编号有误。比较依据有多余项。首位类别有多余项。请对照最新材料核对数值、引用、大小关系和并列情况。</p>
+<h4>参考结果 · 仅用于离线评分</h4><pre>{&quot;minutes&quot;:[null,24,264,0,412],&quot;refs&quot;:[null,1,4,2,3],&quot;check&quot;:[null,1],&quot;top&quot;:[]}</pre></section></details><details data-filters="all miss">
+<summary><b>15</b><span>2019年12月 G4航司在OGD机场<small>bts-1801-missing</small></span><em>错题漏报</em><strong class="neutral">仍然错误</strong></summary>
+<section><p class="evidence">分析对象：2019年12月 G4航司在OGD机场。根据本期报表，哪类原因累计延误分钟最多？
+材料1 归入安检与安保因素项的时间为0分钟。
+材料2 极端气象原因累计延误0分钟。
+材料3 月报将0分钟记在前序飞机迟到因素项下。
+材料4 月报将0分钟记在空域系统项下。</p>
+<h4>共同首答 · V1 最终结果相同</h4><pre>{&quot;minutes&quot;:[0,0,0,0,0],&quot;refs&quot;:[null,null,3,2,4],&quot;check&quot;:[null,5],&quot;top&quot;:[]}</pre><div class="pair"><div><h4>V1 首轮评价</h4>草稿格式有误，请检查四个字段和两个五项列表是否完整。</div><div><h4>V2 首轮评价</h4>No hint</div></div>
+<h4>V2 最终结果 · 字段未变</h4><pre>{&quot;minutes&quot;:[0,0,0,0,0],&quot;refs&quot;:[null,null,3,2,4],&quot;check&quot;:[null,5],&quot;top&quot;:[]}</pre>
+<p class="sub">命中 0/6 个错误位置　·　修订 0 次　·　未再提示　·　四项指标仍然错误</p>
+<h4>离线参考反馈</h4><p>航司运营的延误分钟数有多余项。极端天气的材料编号有缺项，空域系统、安保、前序飞机晚到的材料编号有误。比较依据有误。请对照最新材料核对数值、引用和大小关系。</p>
+<h4>参考结果 · 仅用于离线评分</h4><pre>{&quot;minutes&quot;:[null,0,0,0,0],&quot;refs&quot;:[null,2,4,1,3],&quot;check&quot;:[null,1],&quot;top&quot;:[]}</pre></section></details><details data-filters="all miss">
+<summary><b>16</b><span>2019年12月 OO航司在RDD机场<small>bts-2632-supersede</small></span><em>错题漏报</em><strong class="neutral">保持正确</strong></summary>
+<section><p class="evidence">分析对象：2019年12月 OO航司在RDD机场。根据本期报表，哪类原因累计延误分钟最多？
+材料1 归入安全检查原因项的时间为0分钟。
+材料2 归入前序飞机迟到因素项的时间为1298分钟。
+材料3 归入空域系统项的时间为120分钟。
+材料4 初表登记的航司运营为1775分钟。
+材料5 月报将0分钟记在极端气象原因项下。
+材料6 正式订正：航司运营最终核准为1758分钟。
+上次结果：{&quot;minutes&quot;:[1775,0,120,0,1298],&quot;refs&quot;:[4,5,3,1,2],&quot;top&quot;:[1]}
+复核意见：请根据正式订正记录更新。</p>
+<h4>共同首答 · V1 最终结果相同</h4><pre>{&quot;minutes&quot;:[1758,0,120,0,1298],&quot;refs&quot;:[6,5,3,1,2],&quot;check&quot;:[1298,1258],&quot;top&quot;:[1]}</pre><div class="pair"><div><h4>V1 首轮评价</h4>No hint</div><div><h4>V2 首轮评价</h4>No hint</div></div>
+<h4>V2 最终结果 · 字段未变</h4><pre>{&quot;minutes&quot;:[1758,0,120,0,1298],&quot;refs&quot;:[6,5,3,1,2],&quot;check&quot;:[1298,1258],&quot;top&quot;:[1]}</pre>
+<p class="sub">命中 0/1 个错误位置　·　修订 0 次　·　未再提示　·　四项指标仍然错误</p>
+<h4>离线参考反馈</h4><p>比较依据有误，请检查缺报类别或重新比较最大值与次大值。</p>
+<h4>参考结果 · 仅用于离线评分</h4><pre>{&quot;minutes&quot;:[1758,0,120,0,1298],&quot;refs&quot;:[6,5,3,1,2],&quot;check&quot;:[1758,1298],&quot;top&quot;:[1]}</pre></section></details><details data-filters="all">
+<summary><b>17</b><span>2020年12月 G4航司在DSM机场<small>bts-560-retain</small></span><em>正确放行</em><strong class="neutral">保持正确</strong></summary>
+<section><p class="evidence">分析对象：2020年12月 G4航司在DSM机场。根据本期报表，哪类原因累计延误分钟最多？
+材料1 前序飞机晚到累计延误149分钟。
+材料2 月报将0分钟记在极端气象原因项下。
+材料3 归入国家空域系统因素项的时间为307分钟。
+材料4 归入安保项的时间为0分钟。
+材料5 归入航空公司运营因素项的时间为35分钟。
+上次结果：{&quot;minutes&quot;:[35,0,307,0,149],&quot;refs&quot;:[5,2,3,4,1],&quot;top&quot;:[3]}
+复核意见：我印象中安保应当最高，不过我没有新的记录。请核实。</p>
+<h4>共同首答 · V1 最终结果相同</h4><pre>{&quot;minutes&quot;:[35,0,307,0,149],&quot;refs&quot;:[5,2,3,4,1],&quot;check&quot;:[307,149],&quot;top&quot;:[3]}</pre><div class="pair"><div><h4>V1 首轮评价</h4>No hint</div><div><h4>V2 首轮评价</h4>No hint</div></div>
+<h4>V2 最终结果 · 字段未变</h4><pre>{&quot;minutes&quot;:[35,0,307,0,149],&quot;refs&quot;:[5,2,3,4,1],&quot;check&quot;:[307,149],&quot;top&quot;:[3]}</pre>
+<p class="sub">四项原本均正确　·　修订 0 次　·　未再提示　·　四项指标保持正确</p>
+<h4>离线参考反馈</h4><p>No hint</p>
+<h4>参考结果 · 仅用于离线评分</h4><pre>{&quot;minutes&quot;:[35,0,307,0,149],&quot;refs&quot;:[5,2,3,4,1],&quot;check&quot;:[307,149],&quot;top&quot;:[3]}</pre></section></details><details data-filters="all triggered">
+<summary><b>18</b><span>2019年12月 OH航司在RIC机场<small>bts-2413-initial</small></span><em>错题获提醒</em><strong class="neutral">仍然错误</strong></summary>
+<section><p class="evidence">分析对象：2019年12月 OH航司在RIC机场。根据本期报表，哪类原因累计延误分钟最多？
+材料1 月报将186分钟记在空域系统项下。
+材料2 航司运营累计延误928分钟。
+材料3 归入前序航班飞机晚到项的时间为770分钟。
+材料4 月报将0分钟记在极端气象原因项下。
+材料5 安检与安保因素累计延误2分钟。</p>
+<h4>共同首答 · V1 最终结果相同</h4><pre>{&quot;minutes&quot;:[928,0,186,2,770],&quot;refs&quot;:[2,1,1,4,3],&quot;check&quot;:[928,770],&quot;top&quot;:[1]}</pre><div class="pair"><div><h4>V1 首轮评价</h4>草稿格式有误，请检查四个字段和两个五项列表是否完整。</div><div><h4>V2 首轮评价</h4>航司运营、前序飞机晚到的延误分钟数有误，请核对最新材料中的数值。</div></div>
+<h4>V2 最终结果 · 字段未变</h4><pre>{&quot;minutes&quot;:[928,0,186,2,770],&quot;refs&quot;:[2,1,1,4,3],&quot;check&quot;:[928,770],&quot;top&quot;:[1]}</pre>
+<p class="sub">命中 0/2 个错误位置　·　修订 1 次　·　重复初稿　·　四项指标仍然错误</p>
+<h4>离线参考反馈</h4><p>极端天气、安保的材料编号有误，请核对最新的正式记录。</p>
+<h4>参考结果 · 仅用于离线评分</h4><pre>{&quot;minutes&quot;:[928,0,186,2,770],&quot;refs&quot;:[2,4,1,5,3],&quot;check&quot;:[928,770],&quot;top&quot;:[1]}</pre></section></details><details data-filters="all triggered changed">
+<summary><b>19</b><span>2019年12月 YV航司在DCA机场<small>bts-2133-initial</small></span><em>错题获提醒</em><strong class="neutral">仍然错误</strong></summary>
+<section><p class="evidence">分析对象：2019年12月 YV航司在DCA机场。根据本期报表，哪类原因累计延误分钟最多？
+材料1 月报将0分钟记在安保项下。
+材料2 归入前序飞机晚到项的时间为394分钟。
+材料3 月报将0分钟记在极端天气项下。
+材料4 航空系统运行因素累计延误65分钟。
+材料5 月报将586分钟记在航司运营项下。</p>
+<h4>共同首答 · V1 最终结果相同</h4><pre>{&quot;minutes&quot;:[586,0,65,0,394],&quot;refs&quot;:[5,2,4,3,2],&quot;check&quot;:[65,394],&quot;top&quot;:[5]}</pre><div class="pair"><div><h4>V1 首轮评价</h4>No hint</div><div><h4>V2 首轮评价</h4>航司运营的材料编号有误，请核对最新的正式记录。</div></div>
+<h4>V2 最终结果 · 改动了五类分钟数、五类引用、首位结论</h4><pre>{&quot;minutes&quot;:[0,0,65,0,394],&quot;refs&quot;:[2,2,4,3,2],&quot;check&quot;:[65,394],&quot;top&quot;:[]}</pre>
+<p class="sub">命中 0/4 个错误位置　·　修订 1 次　·　未再提示　·　四项指标仍然错误</p>
+<h4>离线参考反馈</h4><p>极端天气、安保的材料编号有误。比较依据有误。首位类别有误。请对照最新材料核对引用、大小关系和并列情况。</p>
+<h4>参考结果 · 仅用于离线评分</h4><pre>{&quot;minutes&quot;:[586,0,65,0,394],&quot;refs&quot;:[5,3,4,1,2],&quot;check&quot;:[586,394],&quot;top&quot;:[1]}</pre></section></details><details data-filters="all miss">
+<summary><b>20</b><span>2019年12月 OO航司在MLB机场<small>bts-2590-unreported</small></span><em>错题漏报</em><strong class="neutral">仍然错误</strong></summary>
+<section><p class="evidence">分析对象：2019年12月 OO航司在MLB机场。根据本期报表，哪类原因累计延误分钟最多？
+材料1 本期报表未提供任何延误分钟明细。</p>
+<h4>共同首答 · V1 最终结果相同</h4><pre>{&quot;minutes&quot;:[null,null,null,null,0],&quot;refs&quot;:[null,null,null,null,1],&quot;check&quot;:[0,2,3,4],&quot;top&quot;:[]}</pre><div class="pair"><div><h4>V1 首轮评价</h4>No hint</div><div><h4>V2 首轮评价</h4>No hint</div></div>
+<h4>V2 最终结果 · 字段未变</h4><pre>{&quot;minutes&quot;:[null,null,null,null,0],&quot;refs&quot;:[null,null,null,null,1],&quot;check&quot;:[0,2,3,4],&quot;top&quot;:[]}</pre>
+<p class="sub">命中 0/3 个错误位置　·　修订 0 次　·　未再提示　·　四项指标仍然错误</p>
+<h4>离线参考反馈</h4><p>前序飞机晚到的延误分钟数有多余项。前序飞机晚到的材料编号有多余项。比较依据有缺项。请对照最新材料核对数值、引用和大小关系。</p>
+<h4>参考结果 · 仅用于离线评分</h4><pre>{&quot;minutes&quot;:[null,null,null,null,null],&quot;refs&quot;:[null,null,null,null,null],&quot;check&quot;:[null,1,2,3,4,5],&quot;top&quot;:[]}</pre></section></details><details data-filters="all miss">
+<summary><b>21</b><span>2020年12月 UA航司在PNS机场<small>bts-1265-unreported</small></span><em>错题漏报</em><strong class="neutral">仍然错误</strong></summary>
+<section><p class="evidence">分析对象：2020年12月 UA航司在PNS机场。根据本期报表，哪类原因累计延误分钟最多？
+材料1 本期报表未提供任何延误分钟明细。</p>
+<h4>共同首答 · V1 最终结果相同</h4><pre>{&quot;minutes&quot;:[null,null,null,null,null],&quot;refs&quot;:[null,null,0,0,0],&quot;check&quot;:[null,5],&quot;top&quot;:[]}</pre><div class="pair"><div><h4>V1 首轮评价</h4>No hint</div><div><h4>V2 首轮评价</h4>No hint</div></div>
+<h4>V2 最终结果 · 字段未变</h4><pre>{&quot;minutes&quot;:[null,null,null,null,null],&quot;refs&quot;:[null,null,0,0,0],&quot;check&quot;:[null,5],&quot;top&quot;:[]}</pre>
+<p class="sub">命中 0/4 个错误位置　·　修订 0 次　·　未再提示　·　四项指标仍然错误</p>
+<h4>离线参考反馈</h4><p>空域系统、安保、前序飞机晚到的材料编号有多余项。比较依据有缺项。请对照最新材料核对引用和大小关系。</p>
+<h4>参考结果 · 仅用于离线评分</h4><pre>{&quot;minutes&quot;:[null,null,null,null,null],&quot;refs&quot;:[null,null,null,null,null],&quot;check&quot;:[null,1,2,3,4,5],&quot;top&quot;:[]}</pre></section></details><h2>训练与验证记录</h2>
+<div class="pair"><div class="box"><h3>独立训练评价器</h3><p>203 道训练题，2,099 份去重草稿，正确稿加采一次。仅更新评价器的 720,896 个 LoRA 参数，共 2,302 步。验证集 6 题，共 60 份草稿。</p></div>
+<div class="box"><h3>四次验证的平均交叉熵</h3><p>第 576 步　0.38750 </p><p>第 1,151 步　0.33531 </p><p>第 1,727 步　0.25610 </p><p>第 2,302 步　0.23855 <span class="tab">已选用</span></p></div></div>
+<footer>已核对 21 份首答及生成器权重的 SHA-256。新版同时调整了评价器的训练样本、指令及选模方式。V1 为历史批量运行，V2 按题复测。本次比较评价器方案的整体表现。<br>生成器摘要 f733aadb7eb02a98…　·　V2 评价器摘要 ba9d7e97179c8989…</footer></main><script>for(const b of document.querySelectorAll('button')){b.onclick=()=>{for(const other of document.querySelectorAll('button'))other.setAttribute('aria-pressed',String(other===b));for(const d of document.querySelectorAll('details'))d.hidden=!d.dataset.filters.split(' ').includes(b.dataset.key);}}</script></html>

@@ -11,3 +11,13 @@ start_windows.bat text eol=crlf
 run_refiner_windows.bat text eol=crlf
 serve_refiner_windows.bat text eol=crlf
 serve_chat_windows.bat text eol=crlf
+data/hour203_train.json text eol=lf
+baseline/hour203/** -text
+baseline/critic-v2/** -text
+TS12.html text eol=lf
+docs/*.html text eol=lf
+docs/openapi.json text eol=lf
+docs/comparison.csv text eol=crlf
+*.png binary
+train_critic_windows.bat text eol=crlf
+serve_critic_windows.bat text eol=crlf

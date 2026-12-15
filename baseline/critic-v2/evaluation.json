@@ -1,0 +1,8 @@
+{
+  "adapters": {
+    "critic": "ba9d7e97179c89899e95781e082a25bf454d857436488a6bb3b475363f384f97",
+    "generator": "f733aadb7eb02a98def1d83b16dcf5c848202f4c6754655d8b4f0e12d016a22c"
+  },
+  "config": "5e9197d090c3be69c8375fc9b0945da0a4c1f9214148239233b1aa4373e87c3c",
+  "initial_source": "14d7b6058ca60d5ec0ef5d57fc22c4dbf6d3757695ed1f61aeb139afa46fa68d"
+}

@@ -13,6 +13,11 @@ ROOT = Path(__file__).resolve().parents[1]
 MAX_BYTES = 131072
 
 
+def profile_key(service):
+    return json.dumps([service.backend, service.model, service.adapter],
+                      ensure_ascii=False, separators=(",", ":"))
+
+
 def dispatch(algorithm, path, body):
     if path == "/v1/chat":
         required, optional, action = {"message"}, {"history", "human_only"}, algorithm.chat
@@ -52,7 +57,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlsplit(self.path).path
         if path == "/health":
-            self.send_data(self.server.algorithm.health())
+            profiles = [service.health() for service in self.server.chat_services.values()]
+            self.send_data(dict(self.server.algorithm.health(), profiles=profiles))
         elif path == "/v1/example":
             self.send_data(example())
         elif path == "/v1/chat/example":
@@ -83,12 +89,12 @@ class Handler(BaseHTTPRequestHandler):
                 raise Problem(400, "invalid_json", "需要合法的 UTF-8 JSON，字段不可重复") from None
             path = urlsplit(self.path).path
             algorithm = self.server.algorithm
-            # A tab can survive a restart on the same port with a different backend.
-            # Check its model before handing the transcript to any generation service.
+            # Route only to an exact, server-configured profile. Never fall back
+            # to another model for a transcript after a service restart.
             profile = self.headers.get("X-TS12-Profile")
             if path == "/v1/chat" and profile is not None:
-                expected = [algorithm.backend, algorithm.model, algorithm.adapter]
-                if unquote(profile) != json.dumps(expected, ensure_ascii=False, separators=(",", ":")):
+                algorithm = self.server.chat_services.get(unquote(profile))
+                if algorithm is None:
                     raise Problem(409, "service_changed", "服务配置已变化，请刷新页面")
             result = dispatch(algorithm, path, body)
         except Problem as err:
@@ -99,9 +105,20 @@ class Handler(BaseHTTPRequestHandler):
             self.send_data(result)
 
 
-def serve(algorithm, port=8765):
+def serve(algorithm, port=8765, *, chat_services=()):
+    # The existing structured APIs and clients without a profile keep the default.
+    choices = {profile_key(algorithm): algorithm}
+    if algorithm.backend != "replay":
+        replay = Algorithm("replay")
+        choices[profile_key(replay)] = replay
+    for other in chat_services:
+        key = profile_key(other)
+        if key in choices:
+            raise ValueError("重复的对话模型")
+        choices[key] = other
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.algorithm = algorithm
+    server.chat_services = choices
     return server
 
 

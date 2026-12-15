@@ -13,9 +13,20 @@ def local(path):
     return path
 
 
+def experiment_dir(root, action):
+    experiment = {"critic": "critic-v2", "serve-critic": "critic-v2", "evaluate-critic": "critic-v2",
+                  "audit": "audit-v2"}.get(action, "refiner")
+    out = root / "repro" / experiment
+    # Never switch a partial or failed local run to another pair of weights.
+    if action == "serve-critic" and not out.exists():
+        return root / "baseline" / "critic-v2"
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("run", "check", "train", "evaluate", "serve", "chat"))
+    parser.add_argument("action", choices=("run", "check", "audit", "critic", "serve-critic", "evaluate-critic",
+                                           "train", "evaluate", "serve", "chat"))
     action = parser.parse_args().action
     root = local(__file__).parent
     local(sys.executable)
@@ -23,7 +34,7 @@ def main():
     local(root / "delivery")
     stage = root.parent
     model = local(stage / "Qwen2.5-7B-Instruct")
-    out = local(root / "repro/refiner")
+    out = local(experiment_dir(root, action))
     env = os.environ.copy()
     env["PATH"] = ";".join(p for p in env["PATH"].split(";")
                            if p.strip('"').lower().startswith("c:\\"))
@@ -37,19 +48,24 @@ def main():
         path = local(cache / sub)
         path.mkdir(parents=True, exist_ok=True)
         env[key] = str(path)
-    packages = local(stage / "packages")
     env.update(PYTHONNOUSERSITE="1", PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1",
-               PYTHONIOENCODING="utf-8", PYTHONPATH=str(packages) if packages.is_dir() else "",
+               PYTHONIOENCODING="utf-8", PYTHONPATH="",
                HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", TOKENIZERS_PARALLELISM="false",
                OMP_NUM_THREADS="2")
     args = [sys.executable, "-B", "-X", "utf8", "-u", "-m"]
     if action == "chat":
         args += ["ts12.server", "--backend", "local", "--adapter", "round-2"]
-    elif action == "serve":
+    elif action in ("serve", "serve-critic"):
         args += ["ts12.server", "--backend", "refiner", "--refiner-dir", str(out)]
+        if action == "serve-critic":
+            args += ["--port", "8766"]
     else:
-        args += ["ts12.refiner_job", action, "--out", str(out)]
-    args += ["--model-dir", str(model)]
+        command = "evaluate" if action == "evaluate-critic" else action
+        args += ["ts12.refiner_job", command, "--out", str(out)]
+        if action in ("audit", "critic", "evaluate-critic"):
+            args += ["--baseline", str(local(root / "baseline/hour203"))]
+    if action != "audit":
+        args += ["--model-dir", str(model)]
     print("TS12", action, "\nBase:", model, "\nOutput:", out, flush=True)
     return subprocess.call(args, cwd=root, env=env)
 

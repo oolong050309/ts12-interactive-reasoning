@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 from urllib.error import HTTPError
+from urllib.parse import quote
 from urllib.request import Request, build_opener, ProxyHandler
 
 from ts12 import Algorithm, Problem, example
@@ -103,7 +104,9 @@ class APITest(unittest.TestCase):
         with running(serve(Algorithm(),0)) as url:
             self.assertEqual(http(url+"/openapi.json"),(200,spec))
             page = http(url+"/")[1]
-            self.assertIn(b"/v1/review",page)
+            self.assertIn(b'id="modelMenu"',page)
+            self.assertNotIn(b'id="mode"',page)
+            self.assertNotIn(b'id="apiLinks"',page)
             self.assertIn(b"/v1/chat",page)
             self.assertIn(b'id="prompt"',page)
             sample = http(url+"/v1/chat/example")[1]
@@ -137,6 +140,39 @@ class APITest(unittest.TestCase):
                 self.assertEqual(code, expected)
                 self.assertIn("code",out['error'])
             self.assertEqual(http(url+"/v1/analyze",{},"text/plain")[0],415)
+
+    def test_windows_chat_profiles(self):
+        with patch("ts12.api.local_generator", return_value=lambda messages: "本机回复"):
+            local = Algorithm("local", model_dir="unused")
+            with running(serve(local, 0)) as url:
+                info, demo = http(url + "/health")[1]["profiles"]
+                self.assertEqual((info["adapter"], demo["live"]), ("round-2", False))
+                key = json.dumps([info[k] for k in ("backend","model","adapter")], separators=(",",":"))
+                real = {"X-TS12-Profile": quote(key)}
+                code, reply = http(url + "/v1/chat", {"message": "测试"}, headers=real)
+                self.assertEqual((code, reply["reply"], reply["live"]), (200, "本机回复", True))
+                stale = {"X-TS12-Profile": quote(key.replace("round-2","refiner"))}
+                self.assertEqual(http(url + "/v1/chat", {"message": "测试"}, headers=stale)[0], 409)
+                sample = http(url + "/v1/chat/example")[1]["messages"][0]
+                key = json.dumps([demo[k] for k in ("backend","model","adapter")], separators=(",",":"))
+                recorded = {"X-TS12-Profile": quote(key)}
+                reply = http(url + "/v1/chat", {"message": sample}, headers=recorded)[1]
+                self.assertFalse(reply["live"])
+                structured = http(url + "/v1/analyze", example()["analyze"], headers=recorded)[1]
+                self.assertEqual(structured["backend"], "local")
+
+    def test_replay_does_not_call_the_active_model(self):
+        with patch("ts12.api.local_generator") as generator:
+            service=Algorithm("local", model_dir="unused")
+            with running(serve(service,0)) as url:
+                profiles=http(url+"/health")[1]["profiles"]
+                self.assertEqual([p["backend"] for p in profiles], ["local","replay"])
+                info=profiles[1]
+                key=json.dumps([info["backend"],info["model"],info["adapter"]],separators=(",",":"))
+                msg=http(url+"/v1/chat/example")[1]["messages"][0]
+                code,reply=http(url+"/v1/chat", {"message":msg},headers={"X-TS12-Profile":quote(key)})
+                self.assertEqual((code,reply["backend"],reply["live"]),(200,"replay",False))
+                generator.return_value.assert_not_called()
 
     def test_local_standin_for_site_protocol(self):
         received = []
