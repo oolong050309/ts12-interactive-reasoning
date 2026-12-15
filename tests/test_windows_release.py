@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 from examples.export_preview import preview_html
 from ts12.api import Algorithm, read, SAMPLE_ID
 from ts12.baseline import check_generator, draft_digest, evaluation_traces, initial_drafts
+from ts12.common import assess
 from ts12.refiner_data import digest, load_split, manifest, save
 from ts12.refiner_job import inspect_supervision, score, write_results
 from ts12.refiner_model import ADAPTER, configuration, validated_configuration
@@ -122,6 +123,46 @@ class WindowsReleaseTests(TestCase):
         with TemporaryDirectory() as tmp:
             write_results(Path(tmp), current, cases)
             self.assertEqual((Path(tmp) / "cases.csv").read_bytes(), (BUNDLE / "cases.csv").read_bytes())
+
+    def test_readme_accuracy_matches_final_answers(self):
+        rows = load_split("test")
+        traces = evaluation_traces(BUNDLE)
+        results, feedback = [], []
+        positions = {"minutes": [], "refs": []}
+        for row, trace in zip(rows, traces):
+            self.assertEqual(row["id"], trace["id"])
+            grade = assess(trace["raw"], row)
+            hit = {}
+            for field in positions:
+                predicted = grade["parsed"][field]
+                expected = row["gold"][field]
+                self.assertEqual(len(predicted), len(expected))
+                matches = [type(x) is type(y) and x == y for x, y in zip(predicted, expected)]
+                positions[field].extend(matches)
+                hit[field] = all(matches)
+            hit["check"] = grade["proof_exact"]
+            hit["top"] = grade["top_correct"]
+            hit["main"] = grade["exact"]
+            hit["all"] = grade["exact"] and grade["proof_exact"]
+            results.append(hit)
+            if row["case"].get("previous") and row["case"].get("feedback"):
+                feedback.append(hit)
+
+        def accuracy(hits):
+            correct, total = sum(hits), len(hits)
+            return f"{correct / total:.2%}（{correct}/{total}）"
+
+        self.assertEqual((len(results), len(feedback)), (21, 12))
+        readme = (ROOT / "README.md").read_text(encoding="utf-8").replace("**", "")
+        for field, label in (("minutes", "五类延误分钟数全部正确"), ("refs", "五类材料引用全部正确"),
+                             ("check", "比较依据正确"), ("top", "首位原因判断正确"),
+                             ("main", "主指标"), ("all", "四项全部正确")):
+            line = next(s for s in readme.splitlines() if s.startswith("| " + label))
+            values = [accuracy([r[field] for r in group]) for group in (results, feedback)]
+            self.assertEqual([v.strip() for v in line.split("|")[2:4]], values)
+        for field, label in (("minutes", "分钟数提取"), ("refs", "材料引用")):
+            self.assertEqual(len(positions[field]), 105)
+            self.assertIn(f"{label}准确率为 {accuracy(positions[field])}", readme)
 
     def test_audit_exports_only_current_results(self):
         from ts12.refiner_job import main
