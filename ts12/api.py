@@ -180,6 +180,12 @@ class Algorithm:
                     records=records_field(records, 1))
         return self._run(case, conversation(case), 1)
 
+    def chat(self, *, message, history=None, human_only=False):
+        """Process one complete conversation without a server-side session ID."""
+        from .chat import respond
+        with self._lock:
+            return respond(self, message, [] if history is None else history, human_only)
+
     def review(self, *, session_id, feedback=None, add=None, human_only=False):
         need(type(human_only) is bool, "human_only 需要布尔值")
         need(not human_only or self.backend == "refiner", "human_only 仅适用于 REFINER")
@@ -193,13 +199,15 @@ class Algorithm:
         extra = records_field([] if add is None else add, 0)
         offset = len(case["records"])
         need(offset + len(extra) <= 32, "合并后材料最多 32 条")
+        lines = [f"材料{i} {t}" for i, t in enumerate(extra, offset + 1)]
         if self.backend == "refiner":
             need(not human_only or feedback is not None or extra, "人工修订请提供意见或新增材料")
             merged = dict(case, records=case["records"] + extra)
             instruction = REVIEW if feedback is None else text_field(feedback, "feedback", 512)
-            return self._run(merged, [], turn + 1, previous=history[-1]["content"],
+            lines.append(instruction)
+            prompt = history + [{"role": "user", "content": "\n".join(lines)}]
+            return self._run(merged, prompt, turn + 1, previous=history[-1]["content"],
                              human=instruction, human_only=human_only)
-        lines = [f"材料{i} {t}" for i, t in enumerate(extra, offset + 1)]
         lines.append(REVIEW if feedback is None else
                      text_field(feedback, "feedback", 512) + " 请重新核对并输出完整JSON。")
         prompt = history + [{"role": "user", "content": "\n".join(lines)}]
@@ -214,9 +222,13 @@ class Algorithm:
         with self._lock:
             extras = {}
             if self.backend == "refiner":
+                from .chat import with_context
                 from .refiner import refine, STOPS
                 try:
-                    trace = refine(case, self._generate, self.max_revisions, **review)
+                    generate = self._generate
+                    if review:
+                        generate = with_context(generate, earlier=messages[2:-2])
+                    trace = refine(case, generate, self.max_revisions, **review)
                 except ValueError as exc:
                     raise Problem(422, "context_too_long", "请缩短材料或新建会话") from exc
                 raw = trace["raw"]

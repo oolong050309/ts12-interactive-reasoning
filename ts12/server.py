@@ -4,16 +4,19 @@ import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from .api import Algorithm, Problem, example, invalid_constant, unique_object
+from .chat import chat_example
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_BYTES = 131072
 
 
 def dispatch(algorithm, path, body):
-    if path == "/v1/analyze":
+    if path == "/v1/chat":
+        required, optional, action = {"message"}, {"history", "human_only"}, algorithm.chat
+    elif path == "/v1/analyze":
         required, optional, action = {"subject", "records"}, set(), algorithm.analyze
     elif path == "/v1/review":
         required, optional, action = {"session_id"}, {"feedback", "add", "human_only"}, algorithm.review
@@ -52,6 +55,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_data(self.server.algorithm.health())
         elif path == "/v1/example":
             self.send_data(example())
+        elif path == "/v1/chat/example":
+            self.send_data(chat_example())
         elif path == "/":
             self.send_data((ROOT/"docs/console.html").read_bytes(), content_type="text/html")
         elif path == "/openapi.json":
@@ -76,7 +81,16 @@ class Handler(BaseHTTPRequestHandler):
                                   object_pairs_hook=unique_object, parse_constant=invalid_constant)
             except (ValueError, RecursionError):
                 raise Problem(400, "invalid_json", "需要合法的 UTF-8 JSON，字段不可重复") from None
-            result = dispatch(self.server.algorithm, urlsplit(self.path).path, body)
+            path = urlsplit(self.path).path
+            algorithm = self.server.algorithm
+            # A tab can survive a restart on the same port with a different backend.
+            # Check its model before handing the transcript to any generation service.
+            profile = self.headers.get("X-TS12-Profile")
+            if path == "/v1/chat" and profile is not None:
+                expected = [algorithm.backend, algorithm.model, algorithm.adapter]
+                if unquote(profile) != json.dumps(expected, ensure_ascii=False, separators=(",", ":")):
+                    raise Problem(409, "service_changed", "服务配置已变化，请刷新页面")
+            result = dispatch(algorithm, path, body)
         except Problem as err:
             self.send_data({"error": {"code": err.code, "message": str(err)}}, err.status)
         except Exception:

@@ -15,7 +15,7 @@ def local(path):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("run", "check", "train", "evaluate", "serve"))
+    parser.add_argument("action", choices=("run", "check", "train", "evaluate", "serve", "chat"))
     action = parser.parse_args().action
     root = local(__file__).parent
     local(sys.executable)
@@ -43,12 +43,14 @@ def main():
                HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", TOKENIZERS_PARALLELISM="false",
                OMP_NUM_THREADS="2")
     args = [sys.executable, "-B", "-X", "utf8", "-u", "-m"]
-    if action == "serve":
+    if action == "chat":
+        args += ["ts12.server", "--backend", "local", "--adapter", "round-2"]
+    elif action == "serve":
         args += ["ts12.server", "--backend", "refiner", "--refiner-dir", str(out)]
     else:
         args += ["ts12.refiner_job", action, "--out", str(out)]
     args += ["--model-dir", str(model)]
-    print("REFINER", action, "\nBase:", model, "\nOutput:", out, flush=True)
+    print("TS12", action, "\nBase:", model, "\nOutput:", out, flush=True)
     return subprocess.call(args, cwd=root, env=env)
 
 

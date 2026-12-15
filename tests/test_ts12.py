@@ -26,10 +26,10 @@ def running(server):
             worker.join()
 
 
-def http(url, data=None, media="application/json"):
+def http(url, data=None, media="application/json", headers=None):
     if data is not None and not isinstance(data, bytes):
         data = json.dumps(data).encode()
-    req = Request(url, data=data, headers={"Content-Type":media})
+    req = Request(url, data=data, headers={"Content-Type":media, **(headers or {})})
     try:
         res = build_opener(ProxyHandler({})).open(req, timeout=4)
     except HTTPError as err:
@@ -102,7 +102,20 @@ class APITest(unittest.TestCase):
     def test_contract_and_end_to_end(self):
         with running(serve(Algorithm(),0)) as url:
             self.assertEqual(http(url+"/openapi.json"),(200,spec))
-            self.assertIn(b"/v1/review",http(url+"/")[1])
+            page = http(url+"/")[1]
+            self.assertIn(b"/v1/review",page)
+            self.assertIn(b"/v1/chat",page)
+            self.assertIn(b'id="prompt"',page)
+            sample = http(url+"/v1/chat/example")[1]
+            code, error = http(url+"/v1/chat", {"message": sample["messages"][0]},
+                               headers={"X-TS12-Profile": "stale"})
+            self.assertEqual((code, error["error"]["code"]), (409, "service_changed"))
+            history = []
+            for n, message in enumerate(sample["messages"], 1):
+                code, answer = http(url+"/v1/chat", dict(message=message, history=history))
+                self.assertEqual((code, answer["turn"], answer["live"]), (200, n, False))
+                history.append(dict(user=message, assistant=answer["reply"], raw=answer["raw"]))
+            self.assertEqual(len(history), 2)
             self.assertFalse(http(url+"/health")[1]["live"])
             data = http(url+"/v1/example")[1]
             a = http(url+"/v1/analyze",data["analyze"])[1]

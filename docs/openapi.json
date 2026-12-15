@@ -1,9 +1,9 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "TS12 航班延误归因复核",
-    "version": "1.1.0",
-    "description": "REFINER 返回生成、评价与修订记录，audit.answer 固定为空。其余模式单列规则核验。"
+    "title": "TS12 · 基于思维链的 TS 推理微调与多轮纠错",
+    "version": "1.2.0",
+    "description": "支持航班延误分析、自然语言多轮对话与结构化复核。REFINER 返回生成、评价与修订记录，audit.answer 固定为空。"
   },
   "servers": [
     {
@@ -23,6 +23,134 @@
                 "schema": {
                   "$ref": "#/components/schemas/Health"
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/chat/example": {
+      "get": {
+        "operationId": "chatExample",
+        "summary": "获取两轮自然语言示例",
+        "responses": {
+          "200": {
+            "description": "调用成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatExample"
+                }
+              }
+            }
+          }
+        },
+        "description": "依次使用 messages 数组中的两条消息。离线回放仅接受此示例及对应的历史记录。"
+      }
+    },
+    "/v1/chat": {
+      "post": {
+        "operationId": "chat",
+        "summary": "发送自然语言消息",
+        "responses": {
+          "200": {
+            "description": "调用成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatOutput"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON 无效或字段重复",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "回放不匹配或页面使用的服务配置已变更",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "请求体大小异常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "需 application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "参数或上下文越界",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "本地推理异常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "外部服务异常或生成失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-TS12-Profile",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "可选。将 [backend,model,adapter] 按 JSON.stringify 序列化后用 encodeURIComponent 编码，防止旧页面将历史交给其他配置。"
+          }
+        ],
+        "description": "由客户端保留对话记录，无需 session_id。继续对话时，将上一轮的 message、reply、raw 分别作为 user、assistant、raw 追加到 history。实时聊天按用户发言轮次标记材料编号。请求体上限为 128 KiB。完整历史超出模型上下文时可新建对话。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Chat"
               }
             }
           }
@@ -266,6 +394,164 @@
   },
   "components": {
     "schemas": {
+      "ChatExample": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "\\S"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "required": [
+          "messages"
+        ],
+        "additionalProperties": false,
+        "example": {
+          "messages": [
+            "请分析2020年12月 G4航司在SMX机场的航班延误情况，哪类原因累计延误时间最长？\n归入恶劣天气因素项的时间为0分钟。\n月报将261分钟记在承运人自身原因项下。\n归入空域系统项的时间为3分钟。\n月报将0分钟记在安全检查原因项下。\n初表登记前序飞机晚到累计延误930分钟。",
+            "刚收到一条正式订正：前序飞机晚到累计延误93分钟。请依据正式订正核对前序飞机晚到，并更新首位原因。"
+          ]
+        }
+      },
+      "ChatPair": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "pattern": "\\S",
+            "description": "该轮发送的用户原文。"
+          },
+          "assistant": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16384,
+            "pattern": "\\S",
+            "description": "该轮响应的 reply，保留原文。"
+          },
+          "raw": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16384,
+            "pattern": "\\S",
+            "description": "该轮响应的 raw，即使与 reply 相同也需保留。"
+          }
+        },
+        "required": [
+          "user",
+          "assistant",
+          "raw"
+        ],
+        "additionalProperties": false
+      },
+      "Chat": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "pattern": "\\S",
+            "description": "本轮的自然语言问题、补充材料或复核意见。"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatPair"
+            },
+            "minItems": 0,
+            "maxItems": 127,
+            "description": "按时间正序传入此前全部对话，首轮可省略。"
+          },
+          "human_only": {
+            "type": "boolean",
+            "default": false,
+            "description": "仅 REFINER 的后续对话可设为 true，按用户意见修订一次并跳过自动评价。"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "additionalProperties": false,
+        "example": {
+          "message": "请分析2020年12月 G4航司在SMX机场的航班延误情况，哪类原因累计延误时间最长？\n归入恶劣天气因素项的时间为0分钟。\n月报将261分钟记在承运人自身原因项下。\n归入空域系统项的时间为3分钟。\n月报将0分钟记在安全检查原因项下。\n初表登记前序飞机晚到累计延误930分钟。"
+        }
+      },
+      "ChatOutput": {
+        "type": "object",
+        "properties": {
+          "backend": {
+            "type": "string",
+            "enum": [
+              "local",
+              "replay",
+              "compatible",
+              "refiner"
+            ]
+          },
+          "live": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "adapter": {
+            "type": "string",
+            "nullable": true
+          },
+          "turn": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 128,
+            "description": "本轮序号，等于历史轮数加一。"
+          },
+          "reply": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16384,
+            "pattern": "\\S",
+            "description": "向用户展示的中文回复。"
+          },
+          "raw": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16384,
+            "pattern": "\\S",
+            "description": "本轮最后一次生成的模型原文。"
+          },
+          "prediction": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true,
+            "description": "模型返回的 JSON 对象，字段可能有误。纯文本回复或解析失败时为 null。"
+          },
+          "audit": {
+            "$ref": "#/components/schemas/Audit"
+          },
+          "refinement": {
+            "$ref": "#/components/schemas/Refinement"
+          }
+        },
+        "required": [
+          "backend",
+          "live",
+          "model",
+          "adapter",
+          "turn",
+          "reply",
+          "raw",
+          "prediction"
+        ],
+        "additionalProperties": false
+      },
       "Analyze": {
         "type": "object",
         "properties": {
@@ -628,7 +914,7 @@
             "type": "object",
             "nullable": true,
             "additionalProperties": true,
-            "description": "模型返回的 JSON 对象，字段可能有误。解析失败时为 null。"
+            "description": "模型返回的 JSON 对象，字段可能有误。纯文本回复或解析失败时为 null。"
           },
           "audit": {
             "$ref": "#/components/schemas/Audit"

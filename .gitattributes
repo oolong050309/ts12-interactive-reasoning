@@ -10,3 +10,4 @@ delivery/**/*.md -text
 start_windows.bat text eol=crlf
 run_refiner_windows.bat text eol=crlf
 serve_refiner_windows.bat text eol=crlf
+serve_chat_windows.bat text eol=crlf

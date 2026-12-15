@@ -1,28 +1,67 @@
-# TS12 · 基于思维链的 TS 推理微调算法
+# TS12 · 基于思维链的 TS 推理微调与多轮纠错
 
-TS12 使用 Qwen2.5-7B-Instruct 分析航班月报，支持首次分析和多轮复核。模型从编号材料中提取五类延误分钟数，标注引用来源，比较最大值和次大值，给出首要原因。补充材料后，可在同一会话中更新结论。
+TS12 用自然语言对话分析航班延误。用户可以提交月报、追问证据、补充订正，模型据此更新分析。每次分析可以展开查看五类延误分钟数、材料引用、最大值与次大值，以及首位原因的变化。
 
-项目提供 Python 和 HTTP 接口，支持 [REFINER 生成与反馈纠错](docs/REFINER.md)、监督微调（SFT）和两轮 STaR。训练采用 INT8 量化和 LoRA 微调。
+项目以 Qwen2.5-7B-Instruct 为底座，采用 INT8 加载和 LoRA 微调。训练数据来自公开的 [OpenIntro airline_delay 航班月度统计](https://openintrostat.github.io/usdata/reference/airline_delay.html)。项目将公开统计加工为中文月报、订正和反馈示例，保留数据来源、许可与构造方法，未接入内部业务数据。
 
-[接口定义](docs/openapi.json) · [两轮 HTTP 示例](examples/smoke.py) · [实验报告](delivery/Report.pdf) · [逐题结果](delivery/cases.csv) · [训练复现](delivery/README.md)
+[REFINER 使用说明](docs/REFINER.md) · [接口定义](docs/openapi.json) · [结构化接口示例](examples/smoke.py) · [SFT 与 STaR 报告](delivery/Report.pdf) · [数据与复现](delivery/README.md)
 
-## REFINER 训练与交互
+## 打开聊天页面
 
-生成器输出分钟数、引用、比较依据和排名。评价器检查中间结果，用中文指出错误，生成器根据反馈修订。生成器训练时每题连续交互三回合，汇总损失后更新一次参数。两个角色共用冻结的 Qwen2.5-7B-Instruct，各自训练一套 LoRA。用户可另行提供意见和订正材料。
+在 Windows 上解压到 C 盘，按用途选择一个入口。实时模式需要本地 Python 环境、CUDA 和与项目目录并列的 `Qwen2.5-7B-Instruct` 目录。详见 [Windows 环境配置](docs/REFINER.md#windows-启动)。
 
-Windows 项目目录与 `Qwen2.5-7B-Instruct` 目录并列放置在 C 盘。双击 `run_refiner_windows.bat` 训练两个角色并评估 21 道题。完成后双击 `serve_refiner_windows.bat`，在 [交互页](http://127.0.0.1:8765/) 查看各轮草稿和评价。环境、命令和计分方式见 [REFINER 使用说明](docs/REFINER.md)。
+| 启动入口 | 聊天方式 | 所需文件 |
+| --- | --- | --- |
+| `serve_chat_windows.bat` | 自由输入、连续追问和订正 | 本地 7B 基础模型和随包提供的 STaR 第二轮适配器 |
+| `serve_refiner_windows.bat` | 自由对话，额外展示初稿、评价和修订过程 | 本地 7B 基础模型和训练生成的 REFINER 双适配器 |
+| `start_windows.bat` | 逐轮回放两条固定消息 | Python 标准库及归档记录 |
 
-## STaR 快速回放
+出现服务地址后，打开 [TS 推理助手](http://127.0.0.1:8765/)。按 Enter 发送，Shift + Enter 换行，按 Ctrl+C 关闭服务。三个入口均只启动服务。单独运行 `run_refiner_windows.bat` 才会训练并评估 REFINER。
 
-在仓库根目录运行以下命令。回放仅依赖 Python 标准库，推荐 Python 3.10–3.12。macOS 和 Linux 可用 `python3` 替换 `python`。
+### 用自然语言追问
 
-1. Windows 双击 `start_windows.bat`，或在终端运行 `python -B -X utf8 -m ts12.server`。
-2. 在本机浏览器打开 [联调页面](http://127.0.0.1:8765/)，依次点击「提交分析」「提交复核」。按 Ctrl+C 可关闭服务。
-3. 第 6 条材料把前序飞机晚到从 930 分钟订正为 93 分钟。模型更新了数值和引用，仍把两个原因列为首位。展开完整响应，可以看到模型给出 `[1,5]`，规则核验给出 `[1]`。此演示不计入测试成绩。
+实时模式下，可选择「填入示例」，也可直接描述情况。下面三条消息可以在同一个对话中依次发送。
 
-默认 `replay` 模式回放已保存的两轮真实记录，标记 `live=false`。它只接受内置示例，提交新材料会返回 409。需要修改材料时，按下文切换实时模式。没有 Python 时可直接打开 `delivery/index.html` 查看离线实验记录。
+1. 这份月报里，航司运营延误 261 分钟，极端天气 0 分钟，空域系统 3 分钟，安保 0 分钟，前序飞机晚到 930 分钟。主要原因是什么？
+2. 刚收到正式订正，前序飞机晚到应该是 93 分钟，其他数字不变。请更新分析。
+3. 这次用了哪条新证据？请解释和第一次分析相比，结论有没有变化。
 
-## 接入方法
+展开「中间结果」可对照本次和上次分析。实时聊天以用户发言轮次标记证据，一轮可以包含多项数据。REFINER 会在生成初稿后调用评价器，让生成器结合中文反馈修订。后续轮次可以关闭「自动复核」，只让生成器处理用户意见。聊天期间模型参数保持不变。
+
+### 历史记录
+
+- 每段对话独立保存。左侧可搜索标题和问答、重命名或删除。页面刷新或服务重启后，在同一浏览器、同一地址和相同模型配置下可继续交流。
+- 浏览器在本机保存已完成的每轮问答、时间、模型原文、中间结果和服务返回的复核记录。右上角可导出单段 JSON，左下角「管理本地记录」可导出全部。更换设备、关闭隐私窗口或清理站点数据前请先备份。
+- 每次发送都会带上当前对话的完整问答和模型原文。历史过长时页面会提示新建对话，已保存的记录仍可查看。切换到其他后端、模型或适配器时，旧对话仅供查阅。选择 `compatible` 模式会将当前对话交给配置的外部服务。
+
+### 离线回放
+
+在仓库根目录运行 `python -B -X utf8 -m ts12.server` 也可以启动回放。推荐 Python 3.10–3.12，macOS 和 Linux 可用 `python3` 替换 `python`。在聊天页连续点击两次发送箭头，查看 STaR 已归档的初次分析和正式订正。`live=false` 时只接受内置消息，其他输入返回 409。
+
+运行 `python -B -X utf8 examples/export_preview.py TS12.html` 可把回放和界面打包到一个 HTML 文件。将文件复制到其他设备后，用浏览器直接打开即可。
+
+回放中，模型把前序飞机晚到从 930 分钟更新为 93 分钟，仍把两个原因列为首位。展开中间结果可看到原始输出。该示例不计入测试成绩。历史规则核验结果单独保留在结构化接口中。
+
+## 自然语言对话接口
+
+`GET /v1/chat/example` 返回两条示例消息。`POST /v1/chat` 接受当前的 `message` 和按时间排列的 `history`，无需服务端会话标识。Python 调用方式如下。
+
+```python
+from ts12 import Algorithm, chat_example
+
+service = Algorithm()  # 使用归档回放，也可换成 local 或 refiner 后端
+history = []
+for message in chat_example()["messages"]:
+    result = service.chat(message=message, history=history)
+    print(result["reply"])
+    history.append({"user": message, "assistant": result["reply"], "raw": result["raw"]})
+```
+
+`reply` 是聊天页显示的文字，`raw` 是模型原文。对结构化分析，页面用模型给出的字段组织中文回复，保留 `prediction` 及原文供核对。普通答疑可以直接返回文本。REFINER 的 `refinement.steps` 包含本轮草稿和反馈，后续轮次可传 `human_only=true` 跳过自动评价。
+
+单条用户消息最多 4096 字符，每次请求最多包括 127 轮历史，HTTP 请求体最大 128 KiB。本地模型当前配置的 2048 个 token 包含输入和预留的生成空间，实际可用轮数取决于内容长度。超出上下文时返回 `context_too_long`，不会自动删减先前消息。
+
+## 结构化分析与复核接口
 
 ### Python
 
@@ -68,7 +107,7 @@ $second = Invoke-TS12Post 'review' @{
 $second | ConvertTo-Json -Depth 10
 ```
 
-实时模式只传 `session_id` 即可请求独立复核。每次返回新的 `session_id`，继续对话时使用最新值。会话只保存在当前服务进程内，标识有效期 30 分钟，最多保留 128 个标识，满额淘汰最早的标识。每条对话最多 8 轮，模型上下文可能先达到上限。
+结构化复核在实时模式下只传 `session_id` 即可请求独立复核。每次返回新的 `session_id`，继续对话时使用最新值。会话只保存在当前服务进程内，标识有效期 30 分钟，最多保留 128 个标识，满额淘汰最早的标识。该接口每个会话最多 8 轮。聊天页面使用独立的 `/v1/chat` 接口。
 
 ### 响应字段
 
