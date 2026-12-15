@@ -2,7 +2,7 @@
 
 [返回首页](../README.md) · [Windows 环境与推理](REFINER.md) · [OpenAPI 3.0.3](openapi.json)
 
-网页通过 `/v1/chat` 传递对话历史。按材料编号提交数据时，先调用 `/v1/analyze`，再通过 `/v1/review` 增补证据。服务监听 `127.0.0.1`。`serve_critic_windows.bat` 使用端口 `8766`，其余网页入口使用 `8765`。
+网页通过 `/v1/chat` 传递对话历史。按材料编号提交数据时，先调用 `/v1/analyze`，再通过 `/v1/review` 增补证据。服务监听 `127.0.0.1`。双击 `start_windows.bat` 启动的实时服务使用端口 `8766`。`demo`、`chat` 和 `serve` 模式使用 `8765`。
 
 ## 数据示例
 
@@ -59,7 +59,7 @@ POST 请求使用 UTF-8 编码的 JSON。
 | `POST /v1/review` | 复核前次输出 | `session_id` 必填，`feedback` 意见和 `add` 新材料数组可选，REFINER 还可传 `human_only` |
 | `GET /openapi.json` | 获取完整接口定义 | 无 |
 
-下面的 PowerShell 示例调用 `start_windows.bat` 启动的服务。
+在项目根目录运行 `.\start_windows.bat demo`，然后在另一个 PowerShell 窗口调用示例服务。
 
 ```powershell
 $base = 'http://127.0.0.1:8765'
@@ -103,15 +103,15 @@ $second | ConvertTo-Json -Depth 10
 按[部署说明](REFINER.md#准备本地模型和环境)配置本地模型后，在项目根目录启动服务。
 
 ```powershell
-.\serve_critic_windows.bat
+.\start_windows.bat
 ```
 
 ### 只运行生成器
 
-双击 `serve_chat_windows.bat`，或运行以下命令加载[生成器](../model/generator)。
+以下命令只加载[生成器](../model/generator)。
 
 ```powershell
-python -B -X utf8 -m ts12.server --backend local --model-dir "..\Qwen2.5-7B-Instruct"
+.\start_windows.bat chat
 ```
 
 ### 兼容 Chat Completions 的外部服务

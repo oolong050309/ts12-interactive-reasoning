@@ -8,7 +8,7 @@ TS12 用结构化思维链将态势（TS）推理分为信息提取、证据定�
 
 **数据示例**　解压后双击 `TS12.html`，依次点击「查看原记录」和「查看复核结果」。
 
-**实时对话**　按[部署说明](docs/REFINER.md#准备本地模型和环境)配置本地模型，双击 `serve_critic_windows.bat`，打开 [http://127.0.0.1:8766/](http://127.0.0.1:8766/)。
+**实时对话**　按[部署说明](docs/REFINER.md#准备本地模型和环境)配置本地模型，双击 `start_windows.bat`，打开 [http://127.0.0.1:8766/](http://127.0.0.1:8766/)。
 
 ![复核结果，空域系统延误从 102 分钟订正为 85 分钟，引用切换到材料 6](docs/images/chat.png)
 
@@ -53,15 +53,6 @@ TS12 用结构化思维链将态势（TS）推理分为信息提取、证据定�
 
 [评分方法](docs/REFINER.md#如何读成绩) · [逐题评分](model/cases.csv) · [汇总指标](model/metrics.json) · [分项复算](tests/test_windows_release.py)
 
-## 运行入口
+## 训练与复测
 
-| 目标 | 在项目根目录运行 | 结果 |
-| --- | --- | --- |
-| 通过本机服务查看示例 | `start_windows.bat` | [示例页面](http://127.0.0.1:8765/) |
-| 使用已训练的生成器和评价器 | `serve_critic_windows.bat` | [实时对话](http://127.0.0.1:8766/) |
-| 固定生成器，重训评价器并复测 | `train_critic_windows.bat` | `repro/critic` |
-| 重新训练评价器和生成器 | `run_refiner_windows.bat` | `repro/refiner` |
-| 使用重训后的两个角色 | `serve_refiner_windows.bat` | [实时对话](http://127.0.0.1:8765/) |
-| 只使用随附的生成器，关闭评价器 | `serve_chat_windows.bat` | [实时对话](http://127.0.0.1:8765/) |
-
-[复算成绩与运行测试](docs/REFINER.md#复算成绩与运行测试) · [OpenAPI 定义](docs/openapi.json) · [训练代码](ts12/refiner_model.py) · [网页源文件](docs/console.html)
+[重训评价器](docs/REFINER.md#单独训练评价器) · [训练两个角色](docs/REFINER.md#重新训练两个角色) · [复算成绩与运行测试](docs/REFINER.md#复算成绩与运行测试) · [训练代码](ts12/refiner_model.py) · [网页源文件](docs/console.html)

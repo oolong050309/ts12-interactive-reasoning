@@ -18,8 +18,7 @@ C:\TS12\
     ...
   ts12-interactive-reasoning-main\
     TS12.html
-    serve_critic_windows.bat
-    train_critic_windows.bat
+    start_windows.bat
     model\
     data\
     requirements.txt
@@ -32,7 +31,7 @@ C:\TS12\
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu121
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\run_refiner_windows.bat check
+.\start_windows.bat check
 ```
 
 `check` 核对数据、模型配置和权重分片。
@@ -40,7 +39,7 @@ py -3.12 -m venv .venv
 ### 用已训练的模型对话
 
 ```powershell
-.\serve_critic_windows.bat
+.\start_windows.bat
 ```
 
 对话地址为 [http://127.0.0.1:8766/](http://127.0.0.1:8766/)。启动器优先加载 `repro/critic` 中的本地训练结果。该目录不存在时，加载[随项目提供的两套 LoRA](../model)。
@@ -51,21 +50,25 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -B -X utf8 -u -m ts12.server --backend refiner --model-dir ..\Qwen2.5-7B-Instruct --refiner-dir model --port 8766
 ```
 
-只运行生成器时，双击 `serve_chat_windows.bat`，打开 [http://127.0.0.1:8765/](http://127.0.0.1:8765/)。
+单独运行生成器用 `.\start_windows.bat chat`，启动示例服务用 `.\start_windows.bat demo`。两者都使用 [http://127.0.0.1:8765/](http://127.0.0.1:8765/)。
 
-### 固定生成器，重训评价器
+### 单独训练评价器
 
 ```powershell
-.\train_critic_windows.bat
+.\start_windows.bat critic
 ```
 
 程序先校验并复制[生成器权重](../model/generator)，再训练评价器。训练完成后，程序从[实测记录](../model/traces.jsonl)中提取 21 组题号和首答，按题交给评价器复核。参考答案、已保存的反馈和修订结果不会进入模型输入。需要修订时由生成器重新作答。
 
-结果写入 `repro/critic`。`metrics.json` 保存汇总成绩，`cases.csv` 逐题记录评分，`traces.jsonl` 保存模型原文与反馈。如需继续中断的评估，运行 `.\run_refiner_windows.bat evaluate-critic`。完成后运行 `.\serve_critic_windows.bat` 即可对话。
+结果写入 `repro/critic`。`metrics.json` 保存汇总成绩，`cases.csv` 逐题记录评分，`traces.jsonl` 保存模型原文与反馈。继续中断的评估用 `.\start_windows.bat evaluate-critic`。完成后双击 `start_windows.bat` 即可对话。
 
 ### 重新训练两个角色
 
-运行 `.\run_refiner_windows.bat`，依次训练评价器、预热生成器、进行三回合交互训练并评估 21 题。结果写入 `repro/refiner`。分阶段运行可分别加 `train` 和 `evaluate`。完成后用 `.\serve_refiner_windows.bat` 打开 [双角色对话页](http://127.0.0.1:8765/)。此模式由重训后的生成器重新生成首答。
+```powershell
+.\start_windows.bat run
+```
+
+程序依次训练评价器、预热生成器、进行三回合交互训练并评估 21 题。结果写入 `repro/refiner`。分阶段运行时，把 `run` 换成 `train` 或 `evaluate`。训练完成后，运行 `.\start_windows.bat serve`，打开[双角色对话页](http://127.0.0.1:8765/)。
 
 训练中断后重复原命令即可续跑。评价器每 20 步、验证时和训练结束时保存，生成器预热每 20 步和阶段结束时保存。交互训练每完成一题的全部回合才保存，中断时从该题第一回合恢复。评估逐题保存。若配置、代码或训练材料的校验值不一致，请使用新的输出目录。
 
