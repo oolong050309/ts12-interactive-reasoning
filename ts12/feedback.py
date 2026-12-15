@@ -3,7 +3,7 @@ import re
 
 from .api import checked_parse
 from .refiner import NO_HINT, valid_hint
-from core import FIELDS
+from .core import FIELDS
 
 
 FORMAT_HINT = "草稿格式有误，请检查四个字段和两个五项列表是否完整。"

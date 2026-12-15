@@ -1,4 +1,4 @@
-"""Bundle the browser UI with the two archived STaR responses, without a model."""
+"""Bundle the browser UI with a source record and the measured V2 review, without a model."""
 import argparse
 import json
 from pathlib import Path
@@ -21,7 +21,7 @@ def preview_html():
     template = (ROOT / "docs/console.html").read_text(encoding="utf-8")
     marker = "const preview = null;"
     if template.count(marker) != 1:
-        raise ValueError("找不到回放数据插入位置")
+        raise ValueError("找不到示例数据插入位置")
     return template.replace(marker, f"const preview = {data};")
 
 

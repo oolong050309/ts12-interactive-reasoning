@@ -4,29 +4,28 @@ import os
 import random
 from pathlib import Path
 
-from .api import PILOT, PROJECT, read
+from .api import BASE, BUNDLE, read
 from .baseline import check_generator
 from .refiner import NO_HINT, draft_prompt, revision_prompt
-from .refiner_data import ARCHIVE_HASH, critic_pairs, digest, oracle_turn, save, split_ids, warmup_pair
-from core import compact
-from protocol import reference
+from .refiner_data import ARCHIVE_HASH, MANIFEST_SHA256, critic_pairs, digest, oracle_turn, save, split_ids, warmup_pair
+from .core import compact
+from .common import reference
 
 ROLES = ("critic", "generator")
 ADAPTER = "adapter_model.safetensors"
 
 
 def configuration(*, frozen_generator=False):
-    pilot = read(PILOT / "config.json")
-    settings = {k: pilot[k] for k in (
-        "base", "precision", "local_config_sha256", "seed", "lr", "rank", "alpha",
-        "layers", "max_length", "new_tokens", "gen_batch", "save_every", "data_sha256"
-    )}
+    settings = dict(
+        base=BASE, precision="int8", seed=1207, lr=0.0001, rank=8, alpha=16,
+        layers=1, max_length=2048, new_tokens=165, gen_batch=2, save_every=20,
+        local_config_sha256="7463bb0ea78315365e6c6b74de4e73bbcc8359dfb0c5a737584e077d42c0b03c",
+        data_sha256=MANIFEST_SHA256,
+    )
     sources = [Path(__file__).with_name(name) for name in
                ("refiner.py", "refiner_data.py", "refiner_model.py", "refiner_job.py",
-                "feedback.py", "perturb.py", "critic_metrics.py", "baseline.py")]
-    sources += [PROJECT / name for name in
-                ("engine.py", "journal.py", "common.py", "core.py", "protocol.py")]
-    settings.update(save_every=20)
+                "feedback.py", "perturb.py", "critic_metrics.py", "baseline.py",
+                "engine.py", "journal.py", "common.py", "core.py")]
     return dict(**settings, profile="ts12-critic-v2", samples=2, top_p=0.5, turns=3,
                 max_revisions=1, interaction_cases=34, frozen_generator=frozen_generator,
                 validation_checks=4, clean_copies=2, train_archive_sha256=ARCHIVE_HASH,
@@ -47,7 +46,7 @@ def check_model_dir(model_dir, cfg):
 
 
 def new_engine(folder, cfg):
-    from engine import Engine, model_from_hub, tokenizer
+    from .engine import Engine, model_from_hub, tokenizer
     return Engine(model_from_hub(folder, cfg["precision"]), tokenizer(folder), cfg)
 
 
@@ -73,21 +72,34 @@ def make_caller(engine, out):
     return generate
 
 
+def validated_configuration(out):
+    """Require the exact runtime or the one verified repackaging of the V2 run."""
+    path = out / "config.json"
+    saved = read(path)
+    cfg = configuration(frozen_generator=saved.get("frozen_generator") is True)
+    if saved == cfg:
+        return cfg
+    # The recorded run retains its original manifest and source hashes. Only
+    # this specific pair of source and data layouts is compatible for inference.
+    release = read(BUNDLE / "runtime.json")
+    if (digest(path) != release["training_config_sha256"]
+            or dict(saved, code=release["code"], data_sha256=release["data_sha256"]) != cfg):
+        raise ValueError("训练与服务配置不一致")
+    return cfg
+
+
 def local_caller(model_dir, refiner_dir):
     out = Path(refiner_dir)
     if not (out / "config.json").is_file() or any(
             not (out / role / "training.json").is_file() for role in ROLES):
-        raise ValueError("需要先完成 REFINER 训练，请检查 --refiner-dir")
-    saved = read(out / "config.json")
-    cfg = configuration(frozen_generator=saved.get("frozen_generator") is True)
-    if saved != cfg:
-        raise ValueError("训练与服务配置不一致")
+        raise ValueError("请检查模型目录或完成两个角色的训练")
+    cfg = validated_configuration(out)
     folder = check_model_dir(model_dir, cfg)
     return make_caller(new_engine(folder, cfg), out)
 
 
 def encode(engine, chat, target):
-    from engine import prompt_ids
+    from .engine import prompt_ids
     tok = engine.tok
     prefix = prompt_ids(tok, chat)
     suffix = tok.encode(target, add_special_tokens=False) + [tok.convert_tokens_to_ids("<|im_end|>")]
@@ -99,7 +111,7 @@ def encode(engine, chat, target):
 def explore(engine, chat, seed):
     """Nucleus sampling one candidate at a time, keeping peak GPU memory bounded."""
     import torch
-    from engine import prompt_ids
+    from .engine import prompt_ids
     cfg, tok = engine.config, engine.tok
     ids = prompt_ids(tok, chat)
     if len(ids) + cfg["new_tokens"] > cfg["max_length"]:

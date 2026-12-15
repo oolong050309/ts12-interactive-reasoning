@@ -59,12 +59,13 @@ chat = obj(dict(
     human_only={"type":"boolean", "default":False,
                 "description":"仅 REFINER 的后续对话可设为 true，按用户意见修订一次并跳过自动评价。"},
 ), ["message"])
+stage = dict(type="string", enum=["record", "review"], description="数据示例的原始记录或 V2 实测复核。")
 chat_output = obj(dict(
     **meta,
     turn=dict(n, minimum=1, maximum=128, description="本轮序号，等于历史轮数加一。"),
     reply=dict(text(16384), description="向用户展示的中文回复。"),
-    raw=dict(text(16384), description="本轮最后一次生成的模型原文。"),
-    prediction=prediction, audit=ref("Audit"), refinement=ref("Refinement"),
+    raw=dict(text(16384), description="当前原文。示例第一步为题目提供的原始记录，第二步是 V2 实测结果。"),
+    example_stage=stage, prediction=prediction, audit=ref("Audit"), refinement=ref("Refinement"),
 ), [*meta,"turn","reply","raw","prediction"])
 schemas={
     "ChatExample":dict(obj({"messages":arr(text(4096),2,2)}), example=chat_sample),
@@ -81,18 +82,18 @@ schemas={
         stop={"type":"string","enum":["no_hint","limit","repeated","invalid_feedback","human_only"]},
         steps=arr(obj(dict(draft=s,feedback=dict(s,nullable=True,
             description="评价器的原始回复。预期为可含多处错误的单行中文反馈或 No hint，未调用时为 null。"))),1,6))),
-    "Output":obj(dict(**meta,session_id=s,turn=n,case=case,raw=s,refinement=ref("Refinement"),
+    "Output":obj(dict(**meta,example_stage=stage,session_id=s,turn=n,case=case,raw=s,refinement=ref("Refinement"),
         prediction=prediction,
         audit=ref("Audit")), [*meta,"session_id","turn","case","raw","prediction","audit"]),
     "Error":obj(dict(error=obj(dict(code=s,message=s))))
 }
-spec={"openapi":"3.0.3","info":{"title":"TS12 · 基于思维链的 TS 推理微调与多轮纠错","version":"1.3.0",
+spec={"openapi":"3.0.3","info":{"title":"TS12 · 基于思维链的 TS 推理微调与多轮纠错","version":"1.4.0",
       "description":"支持航班延误分析、自然语言多轮对话与结构化复核。REFINER 返回生成、评价与修订记录，audit.answer 固定为空。"},
-      "servers":[{"url":"http://127.0.0.1:8765","description":"数据示例、STaR 或双角色 REFINER"},
+      "servers":[{"url":"http://127.0.0.1:8765","description":"数据示例、生成器或双角色 REFINER"},
                  {"url":"http://127.0.0.1:8766","description":"固定生成器与 Learned Critic V2"}],
       "paths":{"/health":endpoint("health","查看模型和运行模式","Health"),
-               "/v1/chat/example":endpoint("chatExample","获取两轮自然语言示例","ChatExample",
-                   description="依次使用 messages 数组中的两条消息。离线回放仅接受此示例及对应的历史记录。"),
+               "/v1/chat/example":endpoint("chatExample","获取原月报和正式订正示例","ChatExample",
+                   description="依次使用 messages 数组中的两条消息。数据示例仅接受预设消息及对应的历史记录。"),
                "/v1/chat":endpoint("chat","发送自然语言消息","ChatOutput","Chat",
                    description="由客户端保留对话记录，无需 session_id。继续对话时，将上一轮的 message、reply、raw "
                                "分别作为 user、assistant、raw 追加到 history。实时聊天按用户发言轮次标记材料编号。"

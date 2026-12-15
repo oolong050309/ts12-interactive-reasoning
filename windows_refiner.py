@@ -31,7 +31,8 @@ def main():
     root = local(__file__).parent
     local(sys.executable)
     local(sys.base_prefix)
-    local(root / "delivery")
+    local(root / "data")
+    local(root / "baseline/critic-v2")
     stage = root.parent
     model = local(stage / "Qwen2.5-7B-Instruct")
     out = local(experiment_dir(root, action))
@@ -54,7 +55,7 @@ def main():
                OMP_NUM_THREADS="2")
     args = [sys.executable, "-B", "-X", "utf8", "-u", "-m"]
     if action == "chat":
-        args += ["ts12.server", "--backend", "local", "--adapter", "round-2"]
+        args += ["ts12.server", "--backend", "local"]
     elif action in ("serve", "serve-critic"):
         args += ["ts12.server", "--backend", "refiner", "--refiner-dir", str(out)]
         if action == "serve-critic":
@@ -63,7 +64,7 @@ def main():
         command = "evaluate" if action == "evaluate-critic" else action
         args += ["ts12.refiner_job", command, "--out", str(out)]
         if action in ("audit", "critic", "evaluate-critic"):
-            args += ["--baseline", str(local(root / "baseline/hour203"))]
+            args += ["--baseline", str(local(root / "baseline/critic-v2"))]
     if action != "audit":
         args += ["--model-dir", str(model)]
     print("TS12", action, "\nBase:", model, "\nOutput:", out, flush=True)

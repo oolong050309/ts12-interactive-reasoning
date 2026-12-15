@@ -17,7 +17,7 @@ class CriticCPU(TestCase):
     def test_token_budget_and_real_lora_updates(self):
         import torch
         from transformers import Qwen2Config, Qwen2ForCausalLM
-        from engine import Engine, tokenizer
+        from ts12.engine import Engine, tokenizer
         tok = tokenizer(LOCAL_TOKENIZER)
         cfg = configuration(frozen_generator=True)
         train, valid = load_split("train"), load_split("valid")

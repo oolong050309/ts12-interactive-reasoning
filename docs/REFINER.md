@@ -21,7 +21,8 @@ C:\TS12\
     serve_critic_windows.bat
     train_critic_windows.bat
     baseline\
-    delivery\
+    data\
+    requirements.txt
     ts12\
 ```
 
@@ -30,7 +31,7 @@ C:\TS12\
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu121
-.\.venv\Scripts\python.exe -m pip install -r delivery\project\requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\run_refiner_windows.bat check
 ```
 
@@ -42,7 +43,7 @@ py -3.12 -m venv .venv
 .\serve_critic_windows.bat
 ```
 
-出现服务地址后打开 [http://127.0.0.1:8766/](http://127.0.0.1:8766/)。初次运行加载 [随项目提供的两套 LoRA](../baseline/critic-v2)。每次实时提问都由生成器重新作答。选中「数据示例」可查看早期 STaR 实验的两次答复，切回 7B 即可继续对话。
+出现服务地址后打开 [http://127.0.0.1:8766/](http://127.0.0.1:8766/)。初次运行加载 [随项目提供的两套 LoRA](../baseline/critic-v2)。每次实时提问都由生成器重新作答。选中「数据示例」可查看题目提供的原始记录和 V2 的实测复核结果，切回 7B 即可继续对话。
 
 如果已有 `repro/critic-v2`，启动器会使用该目录中的本地训练结果。训练中断时，请先续训或使用下面的命令显式指定随附版本。这样可以确认页面显示的是哪次实验的模型。
 
@@ -56,7 +57,7 @@ py -3.12 -m venv .venv
 .\train_critic_windows.bat
 ```
 
-程序校验并复制 [旧生成器](../baseline/hour203/generator)，从初始 LoRA 训练新版评价器，随后评估 21 道题。评估逐题使用旧实验的原始首答，模型看不到旧评价意见或测试参考答案。需要修订时仍调用原生成器。两组的生成器权重、首答和修订上限一致。变化包括评价器的训练样本、指令和选模方式。旧版批量生成，新版逐题执行，数值可能受此影响。
+程序校验并复制 [固定生成器](../baseline/critic-v2/generator)，从初始 LoRA 训练新版评价器，随后评估 21 道题。评估逐题使用 [V1 对照记录](../baseline/critic-v2/v1-traces.jsonl) 中的原始首答，模型看不到旧评价意见或测试参考答案。需要修订时仍调用原生成器。两组的生成器权重、首答和修订上限一致。变化包括评价器的训练样本、指令和选模方式。旧版批量生成，新版逐题执行，数值可能受此影响。
 
 新训练保存在 `repro/critic-v2`，随项目提供的记录保持不变。`comparison.json` 列出两组成绩，`cases.csv` 逐题记录改对和改错，`traces.jsonl` 保存原始答复与反馈。只续评可运行 `.\run_refiner_windows.bat evaluate-critic`。训练完成后再运行 `.\serve_critic_windows.bat`。
 
@@ -73,7 +74,13 @@ python -B -X utf8 -m ts12.refiner_job audit
 python -B -X utf8 -m unittest discover -s tests -p test_windows_release.py -v
 ```
 
-第一条命令重建训练和验证样本，核对数据划分并复算旧实验，在 `repro/audit-v2` 中写入 `supervision.json`、`hour203_metrics.json` 和 `hour203_cases.csv`。第二条命令比对两版的首答、权重摘要、验证选模记录和逐题成绩。两条命令都只需要 Python 标准库。
+第一条命令重建训练和验证样本，核对数据划分并复算 V1 对照分数，在 `repro/audit-v2` 中写入 `supervision.json`、`hour203_metrics.json` 和 `hour203_cases.csv`。第二条命令比对两版的首答、权重摘要、验证选模记录和逐题成绩。两条命令都只需要 Python 标准库。
+
+### 核对发布版本
+
+[原始训练配置](../baseline/critic-v2/config.json)和[评估文件](../baseline/critic-v2/evaluation.json)保留实测时的校验值。当前版本把共用模块移入 `ts12/`，题库按固定清单收录 230 道题。[运行文件清单](../baseline/critic-v2/runtime.json)关联原始配置和当前代码、数据的校验值。启动时核对这些文件及两套权重，重新训练时使用本次运行的独立配置。
+
+固定首答对照里，`hour203` 对应评价器 V1，`critic_v2` 对应评价器 V2。两组共用 `baseline/critic-v2/generator/` 中的一套权重。若只想试用生成器，可运行 `.\serve_chat_windows.bat` 并打开 [生成器对话页](http://127.0.0.1:8765/)。
 
 ## 评价器如何训练
 
@@ -97,9 +104,9 @@ python -B -X utf8 -m unittest discover -s tests -p test_windows_release.py -v
 
 ### 样本如何构造
 
-- 使用上次实验固定的 203 份公开训练月报，另有 6 份验证月报、21 份测试月报。三组的源记录、机场和题号互不重叠。数据来源见 [数据与复现](../delivery/README.md)。
+- 使用 203 份固定的公开训练月报，另有 6 份验证月报、21 份测试月报。三组的源记录、机场和题号互不重叠。数据来源见 [数据与复现](../data/README.md)。
 - 每份训练月报生成 1 份正确稿和 9 份扰动稿。通过遗漏、增加、替换构造错位引用、沿用旧记录、混淆零值与缺报、比较错误、漏掉并列项和少量格式错误。每题包含 3 份跨字段错稿。
-- 旧实验训练阶段有 34 题、每题 3 回合、每回合 2 份候选，共 204 份。按题去重后保留 83 份，存入 `data/hour203_train.json`。再排除与合成稿重复的项，净增 69 份。只保留训练题号和候选原文，所有反馈按新规则重新标注。
+- 生成器交互训练使用 34 题、每题 3 回合、每回合 2 份候选，共 204 份。按题去重后保留 83 份，存入 `data/hour203_train.json`。再排除与合成稿重复的项，净增 69 份。只保留训练题号和候选原文，所有反馈按新规则重新标注。
 - 共 2,099 份不同训练样本，包括 203 份正确稿、1,188 份单字段错稿、664 份跨字段错稿、44 份格式错稿。每份正确稿额外采样一次，以增加 `No hint` 的训练占比。打乱后共 2,302 次参数更新，含 406 次正确稿监督。
 - 6 份验证月报各生成 10 份固定草稿，共 60 份。训练约四分之一、二分之一、四分之三和结束时分别计算验证集回复的平均交叉熵。保存验证损失最低的评价器，同分保留较早版本。验证样本不参与梯度更新，测试成绩不参与选模。
 

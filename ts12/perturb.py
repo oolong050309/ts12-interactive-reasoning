@@ -2,9 +2,8 @@
 from itertools import combinations
 from random import Random
 
-from common import proof
-from core import FIELDS, compact, leaders
-from protocol import reference
+from .common import proof, reference
+from .core import FIELDS, compact, leaders
 
 
 def _single(values, old, rng, *, records=None):

@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from .api import Algorithm, Problem, example, invalid_constant, unique_object
+from .api import BUNDLE, Algorithm, Problem, example, invalid_constant, unique_object
 from .chat import chat_example
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -125,13 +125,12 @@ def serve(algorithm, port=8765, *, chat_services=()):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--backend", choices=["replay", "local", "compatible", "refiner"], default="replay")
-    p.add_argument("--refiner-dir", type=Path, default=Path("repro/refiner"))
+    p.add_argument("--refiner-dir", type=Path, default=BUNDLE)
     p.add_argument("--max-revisions", type=int, choices=range(6), default=1)
     p.add_argument("--model-dir", type=Path)
-    p.add_argument("--adapter", choices=["sft", "round-2"], default="round-2")
     p.add_argument("--port", type=int, default=8765)
     args = p.parse_args()
-    service = Algorithm(args.backend, model_dir=args.model_dir, adapter=args.adapter,
+    service = Algorithm(args.backend, model_dir=args.model_dir,
                         refiner_dir=args.refiner_dir, max_revisions=args.max_revisions,
                         endpoint=os.getenv("TS12_ENDPOINT"), model=os.getenv("TS12_MODEL"))
     with serve(service, args.port) as httpd:

@@ -13,9 +13,9 @@ from ts12.refiner import NO_HINT, refine
 from ts12.refiner_data import load_split, save, supervision, training_archive
 from ts12.refiner_job import evaluate, inspect_supervision, main, score
 from ts12.refiner_model import ADAPTER, configuration, fit_role, plan_for, train
-from common import EXAMPLE_CASE, EXAMPLE_TARGET
-from core import compact
-from protocol import reference
+from ts12.common import EXAMPLE_CASE, EXAMPLE_TARGET
+from ts12.core import compact
+from ts12.common import reference
 
 
 class DatasetTests(TestCase):
@@ -75,7 +75,7 @@ class DatasetTests(TestCase):
             (root / "generator" / ADAPTER).write_bytes(b"other")
             with self.assertRaises(ValueError):
                 reuse_generator(DEFAULT_BASELINE, root)
-            (root / "traces.jsonl").write_bytes(b"other")
+            (root / "v1-traces.jsonl").write_bytes(b"other")
             with self.assertRaises(ValueError):
                 baseline_traces(root)
 

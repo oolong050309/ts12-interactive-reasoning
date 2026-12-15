@@ -14,8 +14,8 @@ from ts12.refiner_model import (
     ADAPTER, check_progress, configuration, interaction_loss, make_caller, plan_for, train,
 )
 from ts12.server import dispatch
-from common import EXAMPLE_CASE, EXAMPLE_TARGET
-from core import compact
+from ts12.common import EXAMPLE_CASE, EXAMPLE_TARGET
+from ts12.core import compact
 
 GOOD = compact(EXAMPLE_TARGET)
 BAD = compact(dict(EXAMPLE_TARGET, top=[2]))
@@ -273,9 +273,7 @@ class EvaluationTests(TestCase):
                 (root / role).mkdir()
                 (root / role / ADAPTER).write_bytes(b"placeholder")
             gen = Mock(side_effect=[BAD, HINT, GOOD, NO_HINT])
-            with patch("ts12.refiner_job.make_caller", return_value=gen), patch(
-                    "ts12.refiner_job.read", return_value={"mock": {}}) as reader:
-                reader.side_effect = lambda p: {} if p.name == "metrics.json" else read(p)
+            with patch("ts12.refiner_job.make_caller", return_value=gen):
                 for _ in range(2):
                     evaluate(Mock(config=cfg), root, [ROW])
                 self.assertEqual(gen.call_count, 4)

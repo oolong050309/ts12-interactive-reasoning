@@ -1,27 +1,24 @@
 """Inference adapter with bounded, process-local review sessions. No training on requests."""
 import copy
-import hashlib
 import json
 import os
 from pathlib import Path
 import secrets
-import sys
 import threading
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
-DELIVERY = Path(__file__).resolve().parents[1] / "delivery"
-PROJECT = DELIVERY / "project"
-PILOT = PROJECT / "runs" / "pilot"
-# The original experiment is intentionally preserved with its flat module layout.
-sys.path[:0] = [str(PROJECT), str(DELIVERY)]
-from common import REVIEW, conversation, invalid_constant, unique_object  # noqa: E402
-from check_evidence import verify_answer  # noqa: E402
+from .check_evidence import verify_answer
+from .common import REVIEW, conversation, invalid_constant, read_jsonl, unique_object
+from .core import compact
 
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "data"
+BUNDLE = ROOT / "baseline/critic-v2"
 BASE = "Qwen/Qwen2.5-7B-Instruct"
-ADAPTERS = ("sft", "round-2")
+SAMPLE_ID = "bts-2243-supersede"
 MAX_TURNS = 8
 
 
@@ -35,14 +32,26 @@ def read(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
+def sample_case():
+    # Only the input case is public here. No test label enters a prompt.
+    return next(row["case"] for row in read_jsonl(DATA / "test.jsonl") if row["id"] == SAMPLE_ID)
+
+
 def example():
+    case = sample_case()
     return {
-        "analyze": read(PROJECT / "examples/flip-initial.json"),
-        "review": {
-            "add": ["正式订正：前序飞机晚到累计延误93分钟。"],
-            "feedback": "请依据正式订正核对前序飞机晚到，并更新首位原因。",
-        },
+        "analyze": dict(subject=case["subject"], records=case["records"][:-1]),
+        "review": dict(add=case["records"][-1:], feedback=case["feedback"]),
     }
+
+
+def sample_result(reviewed):
+    """First show the supplied record, then the real V2 output for the amended case."""
+    if not reviewed:
+        return compact(sample_case()["previous"]), dict(example_stage="record")
+    trace = next(t for t in read_jsonl(BUNDLE / "traces.jsonl") if t["id"] == SAMPLE_ID)
+    trace.pop("id")
+    return trace["raw"], dict(example_stage="review", refinement=trace)
 
 
 def need(ok, description):
@@ -74,31 +83,30 @@ def checked_parse(raw):
     return None
 
 
-def replay_generator(adapter):
-    saved = read(PROJECT / "runs/delivery" / f"demo-{adapter}.json")
+def replay_generator():
+    sample = example()
+    initial = conversation(sample["analyze"])
+    raw, _ = sample_result(False)
+    review = sample["review"]
+    number = len(sample["analyze"]["records"]) + 1
+    prompt = f"材料{number} {review['add'][0]}\n{review['feedback']} 请重新核对并输出完整JSON。"
+    second = initial + [{"role": "assistant", "content": raw}, {"role": "user", "content": prompt}]
+
     def generate(messages):
-        for name in ("initial", "review"):
-            turn = saved[name]
-            if turn["messages"][:-1] == messages:
-                return turn["raw"]
-        raise Problem(409, "replay_mismatch", "回放仅接受 /v1/example 的原始示例。新材料请使用实时模式。")
+        if messages == initial:
+            return raw
+        if messages == second:
+            return sample_result(True)[0]
+        raise Problem(409, "replay_mismatch", "数据示例只支持预设的两步内容。新材料请使用实时模式。")
     return generate
 
 
-def local_generator(model_dir, adapter):
-    """Use exactly the same engine and adapter files that produced the pilot results."""
-    from engine import Engine, model_from_hub, tokenizer
-    folder = Path(model_dir).resolve(strict=True)
-    cfg = read(PILOT / "config.json")
-    meta = read(PILOT / adapter / "training.json")
-    for path, expected in (
-        (folder / "config.json", cfg["local_config_sha256"]),
-        (PILOT / adapter / "adapter_model.safetensors", meta["adapter_sha256"]),
-    ):
-        if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
-            raise ValueError(f"校验失败 {path.name}")
-    engine = Engine(model_from_hub(folder, "int8"), tokenizer(folder), cfg)
-    engine.load_adapter(PILOT / adapter)
+def local_generator(model_dir):
+    """Run only the generator shared by the V2 experiment."""
+    from .refiner_model import check_model_dir, load_role, new_engine, validated_configuration
+    cfg = validated_configuration(BUNDLE)
+    engine = new_engine(check_model_dir(model_dir, cfg), cfg)
+    load_role(engine, BUNDLE, "generator")
 
     def generate(messages):
         try:
@@ -142,13 +150,13 @@ def compatible_generator(url, model):
 class Algorithm:
     """One fixed model per instance. A review creates a fresh, immutable session handle."""
 
-    def __init__(self, backend="replay", *, adapter="round-2", model_dir=None, endpoint=None,
-                 model=None, refiner_dir="repro/refiner", max_revisions=1):
-        if backend not in ("local", "replay", "compatible", "refiner") or adapter not in ADAPTERS:
-            raise ValueError("未知后端或适配器")
+    def __init__(self, backend="replay", *, model_dir=None, endpoint=None,
+                 model=None, refiner_dir=BUNDLE, max_revisions=1):
+        if backend not in ("local", "replay", "compatible", "refiner"):
+            raise ValueError("未知后端")
         self.backend = backend
         self.model = BASE
-        self.adapter = adapter
+        self.adapter = None
         if backend == "refiner":
             from .refiner import check_limit
             from .refiner_model import local_caller
@@ -159,15 +167,16 @@ class Algorithm:
             self.adapter = "refiner"
             self._generate = local_caller(model_dir, refiner_dir)
         elif backend == "compatible":
-            self.adapter = None
             self.model = model
             self._generate = compatible_generator(endpoint or "", model)
         elif backend == "local":
             if not model_dir:
                 raise ValueError("本地推理需要 --model-dir")
-            self._generate = local_generator(model_dir, adapter)
+            self.adapter = "generator"
+            self._generate = local_generator(model_dir)
         else:
-            self._generate = replay_generator(adapter)
+            self.adapter = "critic-v2"
+            self._generate = replay_generator()
         self._sessions = {}
         self._lock = threading.Lock()
 
@@ -240,7 +249,10 @@ class Algorithm:
                     0xD800 <= ord(c) <= 0xDFFF for c in raw):
                 raise Problem(502, "invalid_output", "模型没有返回可用文本")
             parsed = checked_parse(raw)
-            if self.backend != "refiner":
+            if self.backend == "replay":
+                _, extras = sample_result(turn == 2)
+                audit = dict(status=extras.get("refinement", {}).get("stop", "record"), answer=None)
+            elif self.backend != "refiner":
                 audit = verify_answer(case["records"], raw) if parsed is not None else {
                     "status": "转人工核对", "reason": "模型输出不是有效 JSON 对象", "answer": None}
             history = messages + [{"role": "assistant", "content": raw}]

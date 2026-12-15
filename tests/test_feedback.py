@@ -6,8 +6,8 @@ from ts12.feedback import (
     FORMAT_HINT, feedback_issues, feedback_locations, issues, locations, oracle,
 )
 from ts12.refiner import NO_HINT, valid_hint
-from common import EXAMPLE_TARGET
-from core import compact
+from ts12.common import EXAMPLE_TARGET
+from ts12.core import compact
 
 
 class FeedbackTests(TestCase):

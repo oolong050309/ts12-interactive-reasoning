@@ -22,14 +22,17 @@ class ChatTests(TestCase):
         service = Algorithm()
         a = dispatch(service, "/v1/chat", {"message": first})
         self.assertFalse(a["live"])
-        self.assertIn("离线回放", a["reply"])
-        self.assertEqual(a["prediction"]["top"], [5, 1])
-        self.assertIn("前序飞机晚到、航司运营", a["reply"])
+        self.assertEqual(a["example_stage"], "record")
+        self.assertNotIn("refinement", a)
+        self.assertEqual(a["prediction"]["top"], [5])
+        self.assertIn("空域系统 102 分钟", a["reply"])
         history = [pair(first, a)]
         b = dispatch(Algorithm(), "/v1/chat", {"message": second, "history": history})
         self.assertEqual(b["turn"], 2)
-        self.assertEqual(b["prediction"]["top"], [1, 5])
-        self.assertIn("93 分钟", b["reply"])
+        self.assertEqual(b["prediction"]["top"], [5])
+        self.assertIn("空域系统 85 分钟", b["reply"])
+        self.assertEqual(b["example_stage"], "review")
+        self.assertEqual(b["refinement"]["revisions"], 0)
         self.assertEqual(service._sessions, {})
         for msg, past in [(first + "?", []), (second, []), ("解释一下", history),
                           (second, history + [pair(second, b)])] + [
@@ -38,15 +41,12 @@ class ChatTests(TestCase):
                 service.chat(message=msg, history=past)
             self.assertEqual(caught.exception.code, "replay_mismatch")
 
-    def test_malformed_archive_keeps_original_output(self):
-        first, second = chat_example()["messages"]
-        service = Algorithm(adapter="sft")
-        a = service.chat(message=first)
-        b = service.chat(message=second, history=[pair(first, a)])
-        for result in (a, b):
-            self.assertIsNone(result["prediction"])
-            self.assertIn("格式不完整", result["reply"])
-            self.assertIn("“check”", result["raw"])
+    def test_invalid_json_keeps_the_model_output(self):
+        raw = '{"minutes":[117,12,85,0,1045],'
+        result = refiner(Mock(side_effect=[raw, "No hint"])).chat(message="请分析月报")
+        self.assertIsNone(result["prediction"])
+        self.assertIn("格式不完整", result["reply"])
+        self.assertEqual(result["raw"], raw)
 
     def test_complete_history_reaches_generator_critic_and_revision(self):
         history = [
@@ -119,7 +119,7 @@ class ChatTests(TestCase):
         self.assertEqual(caught.exception.code, "context_too_long")
         self.assertEqual(caller.call_count, 1)
 
-    def test_legacy_review_keeps_earlier_feedback_and_answers(self):
+    def test_structured_review_keeps_earlier_feedback_and_answers(self):
         caller = Mock(side_effect=[
             "第一版", "No hint", "第二版", "No hint", "第三版", "请检查数据。", "修订版", "No hint",
         ])
@@ -162,5 +162,5 @@ class ChatTests(TestCase):
                 self.assertEqual(launcher.main(), 0)
             args = call.call_args.args[0]
             self.assertEqual(args[args.index("-m") + 1:],
-                             ["ts12.server", "--backend", "local", "--adapter", "round-2",
+                             ["ts12.server", "--backend", "local",
                               "--model-dir", str(Path(tmp) / "Qwen2.5-7B-Instruct")])

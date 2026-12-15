@@ -3,7 +3,7 @@ from collections import Counter
 
 from .feedback import feedback_issues, issues, oracle
 from .refiner import NO_HINT, valid_hint
-from protocol import reference
+from .common import reference
 
 
 _FIELDS = ("minutes", "refs", "check", "top", "format")

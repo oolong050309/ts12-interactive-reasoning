@@ -2,7 +2,11 @@
 
 [返回首页](../README.md) · [Windows 环境与推理](REFINER.md) · [OpenAPI 3.0.3](openapi.json)
 
-网页使用 `/v1/chat` 传递对话历史。程序需要按材料编号逐条提交数据时，可以先调用 `/v1/analyze`，再通过 `/v1/review` 增补证据。服务只监听本机，评价器 V2 使用 `8766` 端口，示例、STaR 及双角色重训使用 `8765`。
+网页使用 `/v1/chat` 传递对话历史。程序需要按材料编号逐条提交数据时，可以先调用 `/v1/analyze`，再通过 `/v1/review` 增补证据。服务只监听本机，评价器 V2 使用 `8766` 端口，示例、单独的生成器及双角色重训使用 `8765`。
+
+## 数据示例
+
+数据示例读取实测题 `bts-2243-supersede`。`example_stage=record` 表示第一步，`raw` 是题面提供的原月报记录。`example_stage=review` 表示第二步，`raw` 为 V2 测试记录中的模型答复，`refinement` 为已保存的复核过程。两步均标记 `live=false`。实时服务对新问题重新生成回答。
 
 ## 自然语言对话接口
 
@@ -21,7 +25,7 @@ for message in chat_example()["messages"]:
     history.append({"user": message, "assistant": result["reply"], "raw": result["raw"]})
 ```
 
-`reply` 是接口返回的回复，`raw` 是模型原文。页面简化了回复中的固定提示语，用表格展示结构化数据。导出记录和后续请求保留原始回复及模型原文。普通答疑可以直接返回文本。REFINER 的 `refinement.steps` 包含本轮草稿和反馈，后续轮次可传 `human_only=true` 跳过自动评价。
+`reply` 是接口返回的回复，`raw` 保留相应的原始内容。页面简化了回复中的固定提示语，用表格展示结构化数据。导出记录和后续请求保留原始回复及模型原文。普通答疑可以直接返回文本。REFINER 的 `refinement.steps` 包含本轮草稿和反馈，后续轮次可传 `human_only=true` 跳过自动评价。
 
 单条用户消息最多 4096 字符，每次请求最多包括 127 轮历史，HTTP 请求体最大 128 KiB。本地模型当前配置的 2048 个 token 包含输入和预留的生成空间，实际可用轮数取决于内容长度。超出上下文时返回 `context_too_long`，不会自动删减先前消息。
 
@@ -81,10 +85,10 @@ $second | ConvertTo-Json -Depth 10
 | --- | --- |
 | `backend`、`live`、`model`、`adapter` | 后端、是否实时、模型及本地 LoRA 名称。外部服务的适配器为 `null` |
 | `session_id`、`turn`、`case` | 下一轮会话标识、当前轮次、合并后的主题与材料 |
-| `raw` | 模型返回的完整文本，复核时保留原文 |
+| `raw` | 结果原文。数据示例的第一步为题面原始记录 |
 | `prediction` | 解析出的 JSON 对象，解析失败时为 `null`。解析成功也可能有业务错误 |
 | `refinement` | REFINER 的初稿、逐轮反馈与修订结果、停止原因 |
-| `audit` | REFINER 返回停止状态和说明，`answer=null`。其他后端单列规则核验结果 |
+| `audit` | REFINER 和数据示例返回处理状态，`answer=null`。生成器单独运行或外部服务模式下，结构化接口单列规则核验结果 |
 
 `minutes` 和 `refs` 固定按航司运营、极端天气、空域系统、安保、前序飞机晚到排列。材料编号、类别编号均从 1 开始。缺报填 `null`，明确为零填 `0`。`check` 列出最大和次大分钟数，缺报时列出 `null` 和缺报类别。`top` 列出最大正值对应的全部类别，有缺报或全零时为空数组。
 
@@ -102,15 +106,13 @@ $second | ConvertTo-Json -Depth 10
 .\serve_critic_windows.bat
 ```
 
-### STaR 与 SFT
+### 只运行生成器
 
-仓库包含 LoRA 适配器，需另备 Qwen2.5-7B-Instruct 基础权重。按 [复现说明](../delivery/README.md) 的指定版本准备 CUDA、PyTorch 和依赖。回到仓库根目录，在该 Python 环境中运行以下命令，将路径替换为实际模型目录。
+启动 `serve_chat_windows.bat`，或在已安装依赖的环境中执行下列命令。此模式只加载 [V2 对照所用的生成器](../baseline/critic-v2/generator)，可单独观察生成器对用户意见的响应。
 
 ```powershell
-python -B -X utf8 -m ts12.server --backend local --model-dir "C:\Models\Qwen2.5-7B-Instruct" --adapter round-2
+python -B -X utf8 -m ts12.server --backend local --model-dir "..\Qwen2.5-7B-Instruct"
 ```
-
-`--adapter round-2` 加载第二轮 STaR 适配器，`--adapter sft` 加载 SFT 对照组。两组都以 INT8 加载基础模型。推理过程中权重保持不变。
 
 ### 兼容 Chat Completions 的外部服务
 

@@ -14,10 +14,9 @@ from ts12.server import serve
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--model-dir", type=Path, help="Specify local 7B weights for real inference")
-    p.add_argument("--adapter", choices=("round-2", "sft"), default="round-2")
     a = p.parse_args()
-    backend = "local" if a.model_dir else "replay"
-    service = Algorithm(backend, model_dir=a.model_dir, adapter=a.adapter)
+    backend = "refiner" if a.model_dir else "replay"
+    service = Algorithm(backend, model_dir=a.model_dir)
     with serve(service, 0) as httpd:
         host = "http://127.0.0.1:%d" % httpd.server_port
         opener = build_opener(ProxyHandler({}))

@@ -3,22 +3,20 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
-from .api import PILOT, PROJECT, checked_parse, read
+from .api import DATA, checked_parse, read
 from .feedback import FORMAT_HINT, feedback_issues, issues, oracle
 from .perturb import perturbations
 from .refiner import NO_HINT, critic_prompt, draft_prompt, valid_hint
-from common import read_jsonl
-from core import compact
-from protocol import reference
+from .common import read_jsonl, reference
+from .core import compact
 
-DATA = PROJECT / "data"
-HISTORY = PROJECT / "runs/delivery"
-TRAIN_ARCHIVE = Path(__file__).resolve().parents[1] / "data/hour203_train.json"
+MANIFEST_SHA256 = "295b28c6d34d002e5d412bef7be664ea827a7c04d777f9d5097a694913704854"
+TRAIN_ARCHIVE = DATA / "hour203_train.json"
 ARCHIVE_HASH = "4bd9faa89184b8a7266b0888351402b501b887d60f1ed82001fd3ee676561390"
 
 
 def write(path, text):
-    # Preserve LF on Windows and support the macOS Python 3.9 test runner.
+    # Pinned inputs and outputs must keep LF on Windows.
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_bytes(text.encode("utf-8"))
     tmp.replace(path)
@@ -32,21 +30,21 @@ def digest(path):
     return sha256(Path(path).read_bytes()).hexdigest()
 
 
+def manifest():
+    path = DATA / "manifest.json"
+    if digest(path) != MANIFEST_SHA256:
+        raise ValueError("数据清单校验失败")
+    return read(path)
+
+
 def split_ids():
-    pilot = read(PILOT / "pilot_ids.json")
-    design = read(HISTORY / "design.json")
-    if pilot["test"] != design["original"]:
-        raise ValueError("原测试集编号不一致")
-    pilot["test"] += design["extension"]
-    ids = pilot["train"] + pilot["valid"] + pilot["test"]
-    if [len(pilot[k]) for k in ("train", "valid", "test")] != [14, 6, 21] or len(set(ids)) != 41:
-        raise ValueError("样本清单不完整，或训练、验证、测试编号有交集")
-    archived = training_archive()
-    train = archived["train"]
-    if (train[:14] != pilot["train"] or len(train) != 203 or len(set(train)) != 203
-            or set(train) & set(pilot["valid"] + pilot["test"])):
-        raise ValueError("训练清单与已归档的 203 题不一致")
-    return dict(pilot, train=train)
+    splits = manifest()["splits"]
+    ids = {key: splits[key]["ids"] for key in ("train", "valid", "test")}
+    if ([len(group) for group in ids.values()] != [203, 6, 21]
+            or len(set(ids["train"] + ids["valid"] + ids["test"])) != 230
+            or ids["train"] != training_archive()["train"]):
+        raise ValueError("训练题号、验证或测试清单不一致")
+    return ids
 
 
 def training_archive():
@@ -65,18 +63,12 @@ def training_archive():
 def load_split(name):
     ids = split_ids()[name]
     path = DATA / (name + ".jsonl")
-    expected = read(PILOT / "config.json")["data_sha256"]
-    if digest(DATA / "manifest.json") != expected or (
-        digest(path) != read(DATA / "manifest.json")["splits"][name]["sha256"]
-    ):
+    if digest(path) != manifest()["splits"][name]["sha256"]:
         raise ValueError(f"{name} 数据校验失败")
-    wanted = set(ids)
-    selected = [r for r in read_jsonl(path) if r["id"] in wanted]
-    by_id = {r["id"]: r for r in selected}
-    if len(selected) != len(ids) or set(by_id) != wanted or (name == "train" and
-            len({r["row"] for r in selected}) != len(ids)):
-        raise ValueError(f"{name} 样本缺失或重复")
-    return [by_id[i] for i in ids]
+    rows = read_jsonl(path)
+    if [r["id"] for r in rows] != ids or len({r["row"] for r in rows}) != len(rows):
+        raise ValueError(f"{name} 样本缺失、重复或乱序")
+    return rows
 
 
 def _key(raw):
@@ -109,7 +101,7 @@ def critic_pairs(rows, seed, *, include_model=True):
 def data_report(rows, seed, *, include_model=True):
     """Audit the actual training/validation examples before loading any model."""
     from collections import Counter
-    from common import assess
+    from .common import assess
 
     counts, fields, edits, origins = Counter(), Counter(), Counter(), Counter()
     longest = 0

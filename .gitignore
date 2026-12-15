@@ -15,5 +15,4 @@ Qwen*/
 repro/
 *.pt
 *.zip
-delivery/project/runs/full/
 *_local.json

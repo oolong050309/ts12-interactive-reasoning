@@ -4,37 +4,19 @@ from copy import deepcopy
 import json
 from unittest import TestCase
 
-from ts12.api import PROJECT
+from ts12.refiner_data import load_split
 from ts12.feedback import FORMAT_HINT, feedback_issues, issues, oracle
 from ts12.perturb import perturbations
 from ts12.refiner import NO_HINT, valid_hint
-from common import assess, proof
-from core import compact
-from protocol import reference
-from scenarios import cases
+from ts12.common import assess, proof, reference
+from ts12.core import compact
+from ts12.scenarios import cases
 
 
 def monthly_rows(values):
     source = dict(row=17, subject="航班月报", minutes=values)
     return {kind: dict(id="example-" + kind, case=case, gold=gold, kind=kind)
             for kind, case, gold in cases(source)}
-
-
-def training_sample():
-    """33 distinct reports per common scenario and the five fully missing reports."""
-    selected, counts, used = [], Counter(), set()
-    with (PROJECT / "data/train.jsonl").open(encoding="utf-8") as data:
-        for line in data:
-            row = json.loads(line)
-            kind = row["kind"]
-            if row["row"] in used or counts[kind] >= (5 if kind == "unreported" else 33):
-                continue
-            selected.append(row)
-            counts[kind] += 1
-            used.add(row["row"])
-            if len(selected) == 203:
-                break
-    return selected
 
 
 class PerturbTests(TestCase):
@@ -84,7 +66,7 @@ class PerturbTests(TestCase):
         return counts, edits
 
     def test_203_distinct_public_reports(self):
-        rows = training_sample()
+        rows = load_split("train")
         self.assertEqual(len(rows), 203)
         self.assertEqual(len({r["row"] for r in rows}), 203)
         total, edits = Counter(), set()

@@ -1,7 +1,7 @@
 """REFINER inference. The generator and critic only see the case and model/user text."""
 from .api import Problem, checked_parse
-from common import conversation
-from core import compact
+from .common import conversation
+from .core import compact
 
 NO_HINT = "No hint"
 STOPS = {

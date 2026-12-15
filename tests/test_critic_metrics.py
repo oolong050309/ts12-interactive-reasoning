@@ -6,8 +6,8 @@ from unittest import TestCase
 from ts12.critic_metrics import critic_metrics
 from ts12.feedback import FORMAT_HINT, oracle
 from ts12.refiner import NO_HINT
-from common import EXAMPLE_TARGET
-from core import compact
+from ts12.common import EXAMPLE_TARGET
+from ts12.core import compact
 
 
 GOOD = compact(EXAMPLE_TARGET)

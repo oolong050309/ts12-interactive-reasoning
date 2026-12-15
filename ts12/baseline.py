@@ -1,12 +1,11 @@
 """Read-only controls from the completed hour-203 run, separate from training."""
-from pathlib import Path
 from shutil import copyfile
 
-from .api import read
+from .api import BUNDLE, read
 from .refiner_data import digest, split_ids
-from common import read_jsonl
+from .common import read_jsonl
 
-DEFAULT_BASELINE = Path("baseline/hour203")
+DEFAULT_BASELINE = BUNDLE
 GENERATOR = {
     "adapter_model.safetensors": "f733aadb7eb02a98def1d83b16dcf5c848202f4c6754655d8b4f0e12d016a22c",
     "training.json": "e4c2ddbe33f02e2ffd30c25e9e789ce7486e64a515d04180cc2a07b214b0be05",
@@ -21,14 +20,14 @@ def _verify(path, expected):
 
 def check_traces(folder):
     """Check availability and bytes only. No predictions enter the training loop."""
-    _verify(folder / "traces.jsonl", TRACES)
+    _verify(folder / "v1-traces.jsonl", TRACES)
 
 
 def baseline_traces(folder):
     check_traces(folder)
-    traces = read_jsonl(folder / "traces.jsonl")
+    traces = read_jsonl(folder / "v1-traces.jsonl")
     if [t["id"] for t in traces] != split_ids()["test"]:
-        raise ValueError("旧实验测试编号不匹配")
+        raise ValueError("V1 对照测试编号不匹配")
     return traces
 
 

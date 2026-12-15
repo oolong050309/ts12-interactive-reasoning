@@ -40,20 +40,24 @@ def http(url, data=None, media="application/json", headers=None):
 
 
 class APITest(unittest.TestCase):
-    def test_star_evidence(self):
+    def test_sample_record_and_review(self):
         service, ex = Algorithm(), example()
         a = service.analyze(**ex["analyze"])
         b = service.review(session_id=a["session_id"], **ex["review"])
         self.assertFalse(b["live"])
-        self.assertEqual((a["prediction"]["top"], b["prediction"]["top"]), ([5,1],[1,5]))
-        self.assertEqual((a["audit"]["answer"]["top"], b["audit"]["answer"]["top"]), ([5],[1]))
-        self.assertEqual(b["audit"]["answer"]["refs"][-1], 6)
+        self.assertEqual((a["example_stage"], b["example_stage"]), ("record", "review"))
+        self.assertEqual((a["prediction"]["minutes"][2], b["prediction"]["minutes"][2]), (102, 85))
+        self.assertEqual((a["prediction"]["refs"][2], b["prediction"]["refs"][2]), (2, 6))
+        self.assertEqual(b["refinement"]["stop"], "no_hint")
+        self.assertEqual(b["refinement"]["raw"], b["raw"])
+        self.assertIsNone(b["audit"]["answer"])
         self.assertEqual(b["case"]["records"][:5], ex["analyze"]["records"])
         self.assertNotEqual(a["session_id"], b["session_id"])
 
     def test_invalid_model_output(self):
-        reply = Algorithm(adapter="sft").analyze(**example()["analyze"])
-        self.assertIn("930", reply["raw"])
+        with patch("ts12.api.local_generator", return_value=lambda _: '{"minutes":['):
+            reply = Algorithm("local", model_dir="mock").analyze(**example()["analyze"])
+        self.assertEqual(reply["raw"], '{"minutes":[')
         self.assertIsNone(reply["prediction"])
         self.assertIsNone(reply["audit"]["answer"])
 
@@ -86,12 +90,12 @@ class APITest(unittest.TestCase):
             a.analyze(subject=" ", records=["1"])
 
     def test_neutral_review_and_turn_limit(self):
-        service = Algorithm()
         submitted = []
         def fake(messages):
             submitted.append(messages)
             return '{"minutes":[null,null,null,null,null],"refs":[null,null,null,null,null],"top":[]}'
-        service._generate = fake
+        with patch("ts12.api.local_generator", return_value=fake):
+            service = Algorithm("local", model_dir="mock")
         x = service.analyze(subject="例",records=["本期报表未提供任何延误分钟明细。"])
         for i in range(MAX_TURNS-1):
             x = service.review(session_id=x["session_id"])
@@ -124,7 +128,8 @@ class APITest(unittest.TestCase):
             a = http(url+"/v1/analyze",data["analyze"])[1]
             code,b = http(url+"/v1/review",dict(session_id=a["session_id"],**data["review"]))
             self.assertEqual(code,200)
-            self.assertEqual(b["audit"]["answer"]["minutes"], [261,0,3,0,93])
+            self.assertEqual(b["prediction"]["minutes"], [117,12,85,0,1045])
+            self.assertEqual(b["refinement"]["steps"][0]["feedback"], "No hint")
             self.assertEqual(b["turn"], 2)
 
     def test_http_errors(self):
@@ -146,12 +151,12 @@ class APITest(unittest.TestCase):
             local = Algorithm("local", model_dir="unused")
             with running(serve(local, 0)) as url:
                 info, demo = http(url + "/health")[1]["profiles"]
-                self.assertEqual((info["adapter"], demo["live"]), ("round-2", False))
+                self.assertEqual((info["adapter"], demo["live"]), ("generator", False))
                 key = json.dumps([info[k] for k in ("backend","model","adapter")], separators=(",",":"))
                 real = {"X-TS12-Profile": quote(key)}
                 code, reply = http(url + "/v1/chat", {"message": "测试"}, headers=real)
                 self.assertEqual((code, reply["reply"], reply["live"]), (200, "本机回复", True))
-                stale = {"X-TS12-Profile": quote(key.replace("round-2","refiner"))}
+                stale = {"X-TS12-Profile": quote(key.replace("generator","refiner"))}
                 self.assertEqual(http(url + "/v1/chat", {"message": "测试"}, headers=stale)[0], 409)
                 sample = http(url + "/v1/chat/example")[1]["messages"][0]
                 key = json.dumps([demo[k] for k in ("backend","model","adapter")], separators=(",",":"))

@@ -11,12 +11,12 @@ from .api import read
 from .baseline import DEFAULT_BASELINE, TRACES, baseline_traces, check_generator, check_traces, reuse_generator
 from .critic_metrics import critic_metrics
 from .refiner import NO_HINT, refine, valid_hint
-from .refiner_data import HISTORY, data_report, digest, load_split, save, write
+from .refiner_data import data_report, digest, load_split, save, write
 from .refiner_model import (
     ADAPTER, ROLES, check_model_dir, configuration, make_caller, new_engine, train,
 )
-from common import assess
-from journal import exclusive, recorded
+from .common import assess
+from .journal import exclusive, recorded
 
 
 def score(rows, traces):
@@ -97,7 +97,6 @@ def evaluate(engine, out, rows, *, fixed=None):
     if fixed is not None and any(t["first_raw"] != old["first_raw"] for t, old in zip(traces, fixed)):
         raise ValueError("对照实验的首答发生变化")
     metrics, details = score(rows, traces)
-    metrics["historical"] = read(HISTORY / "metrics.json")
     if fixed is not None:
         original, _ = score(rows, fixed)
         keys = ("first", "final", "fixed", "broken", "first_all", "final_all", "critic")
@@ -167,7 +166,7 @@ def main():
             out.mkdir(parents=True, exist_ok=True)
             write_results(out, metrics, details, prefix="hour203_")
             save(out / "supervision.json", report)
-            print(f"旧版记录重评分结果已保存到 {out}")
+            print(f"V1 对照记录重评分结果已保存到 {out}")
         print("数据检查通过。未加载模型。")
         return
     with exclusive(out):

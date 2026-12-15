@@ -1,7 +1,7 @@
 """Natural-language TS12 chat. The client owns and resubmits the complete transcript."""
-from .api import PROJECT, Problem, checked_parse, example, need, read, text_field
+from .api import Problem, checked_parse, example, need, sample_result, text_field
 from .refiner import STOPS, refine
-from core import FIELDS
+from .core import FIELDS
 
 
 CHAT_SYSTEM = (
@@ -45,7 +45,7 @@ def with_context(generate, *, dialogue=None, earlier=()):
     """Attach a complete transcript to every REFINER call for a single request.
 
     Keep the training prompts, checkpoint hashes and the refinement loop unchanged.
-    For legacy reviews, the first prompt already contains the merged materials and
+    For structured reviews, the first prompt already contains the merged materials and
     most recent response. Restore the intervening exchanges just after the case.
     """
     conversational = dialogue is not None
@@ -102,21 +102,17 @@ def _reply(raw, prediction):
     return headline + "\n\n" + "，".join(values) + "。"
 
 
-def _replay(service, message, history):
-    # No mutable server session is needed to reopen a recorded conversation.
-    archive = read(PROJECT / "runs/delivery" / f"demo-{service.adapter}.json")
+def _replay(message, history):
     first, review = chat_example()["messages"]
+    raw, extras = sample_result(False)
+    previous = checked_parse(raw)
+    reply = _reply(raw, previous).replace("模型列出的", "原月报列出的")
     if not history and message == first:
-        return archive["initial"]["raw"]
-    if len(history) == 1 and message == review:
-        raw = archive["initial"]["raw"]
-        if history[0] == {"user": first, "assistant": _offline_reply(raw), "raw": raw}:
-            return archive["review"]["raw"]
-    raise Problem(409, "replay_mismatch", "离线回放只支持内置两轮示例。自由对话请使用实时模式。")
-
-
-def _offline_reply(raw):
-    return "离线回放 · " + _reply(raw, checked_parse(raw))
+        return raw, reply, extras
+    if message == review and history == [dict(user=first, assistant=reply, raw=raw)]:
+        raw, extras = sample_result(True)
+        return raw, _reply(raw, checked_parse(raw)), extras
+    raise Problem(409, "replay_mismatch", "数据示例只支持预设的两步内容。自由对话请使用实时模式。")
 
 
 def respond(service, message, history, human_only):
@@ -133,7 +129,7 @@ def respond(service, message, history, human_only):
          "仅 REFINER 的后续对话可以跳过自动评价")
     extras = {}
     if service.backend == "replay":
-        raw = _replay(service, message, history)
+        raw, reply, extras = _replay(message, history)
     else:
         chat = _messages(history, message)
         if service.backend == "refiner":
@@ -154,7 +150,8 @@ def respond(service, message, history, human_only):
             0xD800 <= ord(c) <= 0xDFFF for c in raw):
         raise Problem(502, "invalid_output", "模型没有返回可用文本")
     prediction = checked_parse(raw)
-    reply = _offline_reply(raw) if service.backend == "replay" else _reply(raw, prediction)
+    if service.backend != "replay":
+        reply = _reply(raw, prediction)
     if len(reply) > 16384:
         reply = "格式化后的分析过长，请查看模型原文。"
     return dict(reply=reply, raw=raw, prediction=prediction, turn=len(history) + 1,
