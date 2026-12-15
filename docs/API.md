@@ -2,7 +2,7 @@
 
 [返回首页](../README.md) · [Windows 环境与推理](REFINER.md) · [OpenAPI 3.0.3](openapi.json)
 
-网页使用 `/v1/chat` 传递对话历史。程序需要按材料编号逐条提交数据时，可以先调用 `/v1/analyze`，再通过 `/v1/review` 增补证据。服务只监听本机，生成器和评价器联用时使用 `8766` 端口，示例、单独的生成器及双角色重训使用 `8765`。
+网页通过 `/v1/chat` 传递对话历史。按材料编号提交数据时，先调用 `/v1/analyze`，再通过 `/v1/review` 增补证据。服务监听 `127.0.0.1`。`serve_critic_windows.bat` 使用端口 `8766`，其余网页入口使用 `8765`。
 
 ## 数据示例
 
@@ -12,7 +12,7 @@
 
 `GET /health` 的 `profiles` 列出可用于聊天的配置。网页将选中配置的 `[backend, model, adapter]` 用 `JSON.stringify` 序列化，再用 `encodeURIComponent` 编码后写入 `X-TS12-Profile` 请求头。找不到完全匹配的配置时返回 409。省略请求头时使用默认配置。结构化分析和复核接口仍使用默认配置。
 
-`GET /v1/chat/example` 返回两条示例消息。`POST /v1/chat` 接受当前的 `message` 和按时间排列的 `history`，无需服务端会话标识。Python 调用方式如下。
+`GET /v1/chat/example` 返回两条示例消息。`POST /v1/chat` 接收当前消息 `message` 和客户端按时间排列的对话记录 `history`。
 
 ```python
 from ts12 import Algorithm, chat_example
@@ -47,7 +47,7 @@ print(second["audit"])
 
 ### HTTP
 
-以下以 `start_windows.bat` 的示例服务为例。使用 `serve_critic_windows.bat` 时将端口改为 `8766`。POST 请求使用 UTF-8 JSON。可将 [OpenAPI 3.0.3 文件](openapi.json) 导入接口调试工具。
+POST 请求使用 UTF-8 编码的 JSON。
 
 | 请求 | 用途 | 输入 |
 | --- | --- | --- |
@@ -59,7 +59,7 @@ print(second["audit"])
 | `POST /v1/review` | 复核前次输出 | `session_id` 必填，`feedback` 意见和 `add` 新材料数组可选，REFINER 还可传 `human_only` |
 | `GET /openapi.json` | 获取完整接口定义 | 无 |
 
-启动服务后，在另一个 PowerShell 窗口运行以下示例。请求体按 UTF-8 发送，兼容 Windows PowerShell。
+下面的 PowerShell 示例调用 `start_windows.bat` 启动的服务。
 
 ```powershell
 $base = 'http://127.0.0.1:8765'
@@ -100,7 +100,7 @@ $second | ConvertTo-Json -Depth 10
 
 ### 本地 7B
 
-使用 Windows 版 [REFINER 与评价器](REFINER.md) 时，按训练指南准备基础模型和依赖。在项目根目录启动服务。
+按[部署说明](REFINER.md#准备本地模型和环境)配置本地模型后，在项目根目录启动服务。
 
 ```powershell
 .\serve_critic_windows.bat
@@ -108,7 +108,7 @@ $second | ConvertTo-Json -Depth 10
 
 ### 只运行生成器
 
-启动 `serve_chat_windows.bat`，或在已安装依赖的环境中执行下列命令。此模式只加载 [随附的生成器](../model/generator)，可单独观察生成器对用户意见的响应。
+双击 `serve_chat_windows.bat`，或运行以下命令加载[生成器](../model/generator)。
 
 ```powershell
 python -B -X utf8 -m ts12.server --backend local --model-dir "..\Qwen2.5-7B-Instruct"
@@ -125,5 +125,3 @@ python -B -X utf8 -m ts12.server --backend compatible
 ```
 
 `compatible` 模式将材料和会话历史发送到指定端点，读取响应中的 `choices[0].message.content`。模型由外部服务加载，本地 LoRA 适配器不参与推理。`GET /health` 只报告本地服务状态。
-
-HTTP 接口仅监听 `127.0.0.1`。

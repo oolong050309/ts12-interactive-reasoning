@@ -4,11 +4,11 @@
 
 ## 在 Windows 上使用
 
-只看示例时，解压后双击根目录的 [TS12.html](../TS12.html)。以下步骤用于加载本地模型、复现训练或核对实验记录。命令都在项目根目录的 PowerShell 中运行。
+在项目根目录打开 PowerShell。
 
 ### 准备本地模型和环境
 
-Windows 启动脚本要求项目、Python、基础模型和缓存都在 C 盘。下载 [Qwen2.5-7B-Instruct 指定版本](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct/tree/a09a35458c702b33eeacc393d103063234e8bc28) 的配置、分词器、索引和全部四个 safetensors 分片。底座在加载时量化为 INT8。把基础模型与项目文件夹放在同一级，项目文件夹名称可以不同。
+Windows 启动脚本从 C 盘读取项目、Python、基础模型和缓存。将 [Qwen2.5-7B-Instruct](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct/tree/a09a35458c702b33eeacc393d103063234e8bc28) 的配置、分词器、索引和四个 safetensors 分片放在与项目同级的 `Qwen2.5-7B-Instruct` 目录。
 
 ```text
 C:\TS12\
@@ -26,7 +26,7 @@ C:\TS12\
     ts12\
 ```
 
-训练与实时推理需要支持原生 BF16 的 NVIDIA CUDA 显卡。实验使用 Python 3.12 和 12 GB 显存。显存有限时，训练和网页推理应分开运行。启动器优先使用项目下的 `.venv`，也支持已激活的虚拟环境。
+训练与实时推理使用支持原生 BF16 的 NVIDIA CUDA 显卡。实验环境为 Python 3.12、12 GB 显存。启动器优先使用项目下的 `.venv`，其次使用当前激活的虚拟环境。
 
 ```powershell
 py -3.12 -m venv .venv
@@ -35,7 +35,7 @@ py -3.12 -m venv .venv
 .\run_refiner_windows.bat check
 ```
 
-`check` 核对数据、模型配置及文件是否齐全。模型在启动服务或训练时加载。
+`check` 核对数据、模型配置和权重分片。
 
 ### 用已训练的模型对话
 
@@ -43,13 +43,15 @@ py -3.12 -m venv .venv
 .\serve_critic_windows.bat
 ```
 
-出现服务地址后打开 [http://127.0.0.1:8766/](http://127.0.0.1:8766/)。初次运行加载 [随项目提供的两套 LoRA](../model)。每次实时提问都由生成器重新作答。选中「数据示例」可查看题目提供的原始记录和模型的实测复核结果，切回 7B 即可继续对话。
+对话地址为 [http://127.0.0.1:8766/](http://127.0.0.1:8766/)。启动器优先加载 `repro/critic` 中的本地训练结果。该目录不存在时，加载[随项目提供的两套 LoRA](../model)。
 
-如果已有 `repro/critic`，启动器会使用该目录中的本地训练结果。训练中断时，请先续训或使用下面的命令直接加载随附的模型权重。
+直接指定随附权重时运行以下命令。
 
 ```powershell
 .\.venv\Scripts\python.exe -B -X utf8 -u -m ts12.server --backend refiner --model-dir ..\Qwen2.5-7B-Instruct --refiner-dir model --port 8766
 ```
+
+只运行生成器时，双击 `serve_chat_windows.bat`，打开 [http://127.0.0.1:8765/](http://127.0.0.1:8765/)。
 
 ### 固定生成器，重训评价器
 
@@ -67,20 +69,26 @@ py -3.12 -m venv .venv
 
 训练中断后重复原命令即可续跑。评价器每 20 步、验证时和训练结束时保存，生成器预热每 20 步和阶段结束时保存。交互训练每完成一题的全部回合才保存，中断时从该题第一回合恢复。评估逐题保存。若配置、代码或训练材料的校验值不一致，请使用新的输出目录。
 
-### 仅用 CPU 核对数据和成绩
+### 复算成绩与运行测试
+
+`audit` 重建训练和验证样本，按 21 条实测记录复算成绩，结果写入 `repro/audit`。`test_windows_release.py` 从 CSV 重建题目，核对网页示例、模型权重和逐题评分。
 
 ```powershell
 python -B -X utf8 -m ts12.refiner_job audit
 python -B -X utf8 -m unittest discover -s tests -p test_windows_release.py -v
 ```
 
-第一条命令重建训练和验证样本，核对数据划分，按 21 条实测记录复算分数，在 `repro/audit` 中写入 `supervision.json`、`metrics.json` 和 `cases.csv`。第二条命令从 CSV 重建题目，检查网页示例、首答、模型权重和逐题成绩。两条命令都只需要 Python 标准库。
+以下命令测试本机接口并运行完整测试。`TS12_TEST_TOKENIZER` 指向本地分词器，用于验证小模型的 LoRA 更新与恢复。
+
+```powershell
+python -B -X utf8 examples/smoke.py
+$env:TS12_TEST_TOKENIZER = '..\Qwen2.5-7B-Instruct'
+python -B -X utf8 -m unittest discover -s tests -v
+```
 
 ### 模型与数据校验
 
 [训练配置](../model/config.json)记录模型参数、训练设置和题号。[评估清单](../model/evaluation.json)保存两套权重、配置文件和首答的校验值。首答校验值只用按测试清单顺序排列的 `[id, first_raw]` 列表计算。[运行文件清单](../model/runtime.json)记录随附配置与当前代码、数据的对应关系。重训时程序会在输出目录保存独立配置。
-
-需要单独运行生成器时，双击 `serve_chat_windows.bat`，打开[生成器对话页](http://127.0.0.1:8765/)。
 
 ## 评价器如何训练
 

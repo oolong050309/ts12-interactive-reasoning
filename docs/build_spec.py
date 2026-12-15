@@ -95,9 +95,9 @@ spec={"openapi":"3.0.3","info":{"title":"TS12 · 基于思维链的 TS 推理微
                "/v1/chat/example":endpoint("chatExample","获取原月报和正式订正示例","ChatExample",
                    description="依次使用 messages 数组中的两条消息。数据示例仅接受预设消息及对应的历史记录。"),
                "/v1/chat":endpoint("chat","发送自然语言消息","ChatOutput","Chat",
-                   description="由客户端保留对话记录，无需 session_id。继续对话时，将上一轮的 message、reply、raw "
+                   description="客户端通过 history 传递对话记录。将上一轮的 message、reply、raw "
                                "分别作为 user、assistant、raw 追加到 history。实时聊天按用户发言轮次标记材料编号。"
-                               "请求体上限为 128 KiB。完整历史超出模型上下文时可新建对话。"),
+                               "请求体上限为 128 KiB，超出模型上下文时返回 context_too_long。"),
                "/v1/example":endpoint("example","取两轮示例","Example"),
                "/v1/analyze":endpoint("analyze","分析编号材料","Output","Analyze"),
                "/v1/review":endpoint("review","独立复核或补充材料","Output","Review")},

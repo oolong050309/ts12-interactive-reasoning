@@ -149,7 +149,7 @@
             "description": "可选。从 /health 的 profiles 中选择一项，将 [backend,model,adapter] 按 JSON.stringify 序列化后用 encodeURIComponent 编码。未指定时使用默认配置。"
           }
         ],
-        "description": "由客户端保留对话记录，无需 session_id。继续对话时，将上一轮的 message、reply、raw 分别作为 user、assistant、raw 追加到 history。实时聊天按用户发言轮次标记材料编号。请求体上限为 128 KiB。完整历史超出模型上下文时可新建对话。",
+        "description": "客户端通过 history 传递对话记录。将上一轮的 message、reply、raw 分别作为 user、assistant、raw 追加到 history。实时聊天按用户发言轮次标记材料编号。请求体上限为 128 KiB，超出模型上下文时返回 context_too_long。",
         "requestBody": {
           "required": true,
           "content": {
