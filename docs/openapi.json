@@ -539,7 +539,8 @@
                 },
                 "feedback": {
                   "type": "string",
-                  "nullable": true
+                  "nullable": true,
+                  "description": "评价器的原始回复。预期为一句中文纠错意见或 No hint，未调用时为 null。"
                 }
               },
               "required": [

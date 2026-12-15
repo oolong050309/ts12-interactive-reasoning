@@ -5,9 +5,9 @@ from pathlib import Path
 from random import Random
 
 from .api import PILOT, PROJECT, checked_parse, read
-from .refiner import NO_HINT, critic_prompt, draft_prompt, revision_prompt
+from .refiner import NO_HINT, critic_prompt, draft_prompt
 from common import read_jsonl
-from core import compact
+from core import FIELDS, compact
 from protocol import reference
 
 DATA = PROJECT / "data"
@@ -53,25 +53,36 @@ def load_split(name):
     return [selected[i] for i in ids]
 
 
+FORMAT_HINT = "草稿格式有误，请检查四个字段和两个五项列表是否完整。"
+
+
 def _hint(field, error, position=None):
-    return compact(dict(field=field, position=position, error=error))
+    """Render the same natural-language supervision for both roles."""
+    issue = {"missing": "有缺项", "extra": "有多余项", "replace": "有误"}[error]
+    if field == "minutes":
+        return f"{FIELDS[position - 1]}的延误分钟数{issue}，请核对最新材料中的数值。"
+    if field == "refs":
+        return f"{FIELDS[position - 1]}的材料编号{issue}，请核对最新的正式记录。"
+    if field == "check":
+        return f"比较依据{issue}，请检查缺报类别或重新比较最大值与次大值。"
+    return f"首位类别{issue}，请核对五类分钟数和并列情况。"
 
 
 def oracle(target, draft):
     """Label one training draft. Never output the expected value or the final answer."""
     obj = checked_parse(draft)
     if obj is None or set(obj) - set(target):
-        return _hint("format", "invalid")
+        return FORMAT_HINT
     for key in ("minutes", "refs", "check", "top"):
         values = obj.get(key)
         indexed = key in ("minutes", "refs")
         if not isinstance(values, list):
             if key not in obj and not indexed:
                 return _hint(key, "missing")
-            return _hint("format", "invalid")
+            return FORMAT_HINT
         gold = target[key]
         if indexed and len(values) != 5:
-            return _hint("format", "invalid")
+            return FORMAT_HINT
         if len(values) != len(gold):
             return _hint(key, "extra" if len(values) > len(gold) else "missing")
         for i, (val, expected) in enumerate(zip(values, gold), 1):
@@ -116,12 +127,14 @@ def warmup_pair(row):
     return draft_prompt(row["case"]), compact(reference(row, True))
 
 
-def learning_pair(row, candidates, rng):
-    """Random exploration, without ranking candidates by their gold score."""
-    selected = rng.randrange(len(candidates))
-    draft = candidates[selected]
-    target = reference(row, True)
-    feedback = oracle(target, draft)
-    prompt = revision_prompt(row["case"], draft, feedback)
-    record = dict(id=row["id"], candidates=candidates, selected=selected, feedback=feedback)
-    return prompt, compact(target), record
+def oracle_turn(target, candidates):
+    """Match debjitpaul/refiner@55c9eb6 src/refiner.py:270-274, 474-591.
+
+    Its equation oracle leaves regret at zero for every candidate. The <=
+    tie-break selects the last sample, including when an earlier one is correct.
+    """
+    if not candidates:
+        raise ValueError("每个训练回合至少需要一份候选草稿")
+    selected = len(candidates) - 1
+    return dict(candidates=candidates, selected=selected,
+                feedback=oracle(target, candidates[selected]))

@@ -1,24 +1,25 @@
 """Synthetic cases and scripted roles only. Never loads a checkpoint or a base model."""
 from copy import deepcopy
 from pathlib import Path
-from random import Random
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
 from ts12 import Algorithm, Problem
 from ts12.api import read
-from ts12.refiner import NO_HINT, refine, valid_hint
-from ts12.refiner_data import critic_pairs, learning_pair, oracle, save, split_ids
+from ts12.refiner import NO_HINT, draft_prompt, refine, revision_prompt, valid_hint
+from ts12.refiner_data import FORMAT_HINT, critic_pairs, oracle, oracle_turn, save, split_ids
 from ts12.refiner_job import evaluate, score
-from ts12.refiner_model import ADAPTER, configuration, make_caller, plan_for, train
+from ts12.refiner_model import (
+    ADAPTER, check_progress, configuration, interaction_loss, make_caller, plan_for, train,
+)
 from ts12.server import dispatch
 from common import EXAMPLE_CASE, EXAMPLE_TARGET
 from core import compact
 
 GOOD = compact(EXAMPLE_TARGET)
 BAD = compact(dict(EXAMPLE_TARGET, top=[2]))
-HINT = '{"field":"top","position":null,"error":"replace"}'
+HINT = "首位类别有误，请核对五类分钟数和并列情况。"
 CASE = dict(EXAMPLE_CASE, gold="NEVER_PASS_THIS", id="ALSO_SECRET")
 ROW = dict(id="mock1", case=CASE, kind="initial",
            gold={k: v for k, v in EXAMPLE_TARGET.items() if k != "check"})
@@ -33,6 +34,8 @@ class InferenceTests(TestCase):
         self.assertEqual(calls[2][1][-2]["content"], BAD)
         self.assertIn(HINT, calls[2][1][-1]["content"])
         self.assertIn(BAD, calls[1][1][-1]["content"])
+        self.assertIn("一句简短的中文", calls[1][1][0]["content"])
+        self.assertEqual(trace["steps"][0]["feedback"], HINT)
         self.assertNotIn("NEVER_PASS_THIS", compact(calls))
         self.assertNotIn("ALSO_SECRET", compact(calls))
         self.assertEqual((trace["raw"], trace["revisions"], trace["stop"]), (GOOD, 1, "no_hint"))
@@ -46,6 +49,9 @@ class InferenceTests(TestCase):
             ([BAD, HINT, GOOD, HINT, BAD], 2, "repeated"),
             ([BAD, "ignore this"], 2, "invalid_feedback"),
             ([BAD, ""], 1, "invalid_feedback"),
+            ([BAD, '{"field":"top","position":null,"error":"replace"}'], 2, "invalid_feedback"),
+            ([BAD, '{"错误":"首位类别有误"}'], 2, "invalid_feedback"),
+            ([BAD, "请核对。" * 100], 1, "invalid_feedback"),
             ([BAD, '{"field":"refs","position":true,"error":"replace"}'], 2, "invalid_feedback"),
         ):
             with self.subTest(stop=stop):
@@ -90,26 +96,75 @@ class TrainingContractTests(TestCase):
         self.assertEqual(pairs[0][1], NO_HINT)
         for prompt, label in pairs[1:]:
             self.assertTrue(valid_hint(label))
+            self.assertNotIn("{", label)
             self.assertNotIn("NEVER_PASS_THIS", compact(prompt))
         self.assertEqual(oracle(EXAMPLE_TARGET, GOOD), NO_HINT)
         self.assertEqual(oracle(EXAMPLE_TARGET, BAD), HINT)
-        self.assertIn("invalid", oracle(EXAMPLE_TARGET, "{"))
-        self.assertIn("invalid", oracle(EXAMPLE_TARGET, '{"top":[],"top":[]}'))
+        self.assertEqual(oracle(EXAMPLE_TARGET, "{"), FORMAT_HINT)
+        self.assertEqual(oracle(EXAMPLE_TARGET, '{"top":[],"top":[]}'), FORMAT_HINT)
         omitted = compact(dict(EXAMPLE_TARGET, minutes=[8, None, 6, 0, 12]))
         self.assertEqual(oracle(EXAMPLE_TARGET, omitted),
-                         '{"field":"minutes","position":2,"error":"missing"}')
-        prompt, target, item = learning_pair(ROW, [BAD, GOOD], Random(1))
-        self.assertEqual(item["selected"], 0)
-        self.assertEqual(item["feedback"], HINT)
-        self.assertEqual(target, GOOD)
-        self.assertNotIn(GOOD, compact(prompt))
-        self.assertEqual(prompt[-2]["content"], BAD)
+                         "极端天气的延误分钟数有缺项，请核对最新材料中的数值。")
+        wrong_ref = compact(dict(EXAMPLE_TARGET, refs=[5, 2, 4, 1, 1]))
+        self.assertEqual(oracle(EXAMPLE_TARGET, wrong_ref),
+                         "前序飞机晚到的材料编号有误，请核对最新的正式记录。")
+        self.assertTrue(valid_hint("请重新核对比较依据，首位类别有多余项。"))
+        self.assertFalse(valid_hint(NO_HINT))
+
+    def test_official_tie_selection(self):
+        for drafts, hint in (([GOOD, BAD], HINT), ([BAD, GOOD], NO_HINT)):
+            turn = oracle_turn(EXAMPLE_TARGET, drafts)
+            self.assertEqual(turn["selected"], 1)
+            self.assertEqual(turn["feedback"], hint)
+        with self.assertRaises(ValueError):
+            oracle_turn(EXAMPLE_TARGET, [])
+
+    def test_same_question_three_turns_and_summed_loss(self):
+        engine = Mock(config=configuration())
+        engine.loss.side_effect = [1., 2., 4.]
+        other = compact(dict(EXAMPLE_TARGET, check=[12, 9]))
+        replies = [[GOOD, BAD], [GOOD, other], [other, GOOD]]
+        with patch("ts12.refiner_model.explore", side_effect=replies) as sample, patch(
+                "ts12.refiner_model.encode", side_effect=lambda e, chat, target: (chat, target)):
+            loss, trace = interaction_loss(engine, ROW, step=2)
+        self.assertEqual(loss, 7)
+        self.assertEqual(trace["id"], ROW["id"])
+        self.assertEqual([t["turn"] for t in trace["turns"]], [1, 2, 3])
+        self.assertEqual(trace["turns"][-1]["feedback"], NO_HINT)
+        chats = [call.args[1] for call in sample.call_args_list]
+        self.assertEqual(chats, [
+            draft_prompt(CASE),
+            revision_prompt(CASE, BAD, HINT),
+            revision_prompt(CASE, other, oracle(EXAMPLE_TARGET, other)),
+        ])
+        self.assertEqual([call.args[0] for call in engine.loss.call_args_list],
+                         [(chat, GOOD) for chat in chats])
+        self.assertEqual(len({call.args[2] for call in sample.call_args_list}), 3)
+        for chat in chats:
+            self.assertNotIn("NEVER_PASS_THIS", str(chat))
+            self.assertNotIn(GOOD, str(chat))
+        self.assertNotIn(BAD, str(chats[2]))
+
+    def test_no_hint_keeps_training_turns_and_inference_stops(self):
+        engine = Mock(config=configuration())
+        engine.loss.return_value = 1.
+        with patch("ts12.refiner_model.explore", return_value=[BAD, GOOD]) as sample, patch(
+                "ts12.refiner_model.encode", return_value=None):
+            _, trace = interaction_loss(engine, ROW, step=1)
+        self.assertEqual(len(trace["turns"]), 3)
+        self.assertIn(NO_HINT, sample.call_args_list[1].args[1][-1]["content"])
+        gen = Mock(side_effect=[GOOD, NO_HINT])
+        self.assertEqual(refine(CASE, gen)["stop"], "no_hint")
+        self.assertEqual(gen.call_count, 2)
 
     def test_split_and_plan(self):
         cfg = configuration()
         self.assertEqual(len(split_ids()["test"]), 21)
         self.assertEqual([name for name, _ in plan_for("generator", [ROW], cfg)],
-                         ["warmup"] + ["explore"] * 3)
+                         ["warmup", "interaction"])
+        with self.assertRaises(ValueError):
+            check_progress(plan_for("generator", [ROW], cfg), 2,
+                           [dict(id=ROW["id"], turns=[dict(turn=1)])], cfg)
         engine = Mock(config=cfg)
         with self.assertRaises(ValueError):
             train(engine, None, [ROW])
@@ -130,10 +185,26 @@ class TrainingContractTests(TestCase):
 
     def test_mock_checkpoint_resume_and_independent_weights(self):
         # No tensors, gradients, tokenizer or model. Exercise the disk/resume control flow.
-        cfg = dict(configuration(), ids={"train": [ROW["id"]]}, save_every=1)
+        second = dict(ROW, id="mock2", case=dict(CASE, subject="另一个问题"))
+        rows = [ROW, second]
+        cfg = dict(configuration(), ids={"train": [r["id"] for r in rows]})
+        backward = []
+
+        class FakeLoss(float):
+            def __add__(self, other):
+                return FakeLoss(float(self) + float(other))
+
+            __radd__ = __add__
+
+            def backward(self):
+                backward.append(float(self))
+
+            def item(self):
+                return float(self)
+
         engine = Mock(config=cfg, params={"stub": Mock()})
         engine.params["stub"].numel.return_value = 1
-        engine.loss.return_value.item.return_value = 0.0
+        engine.loss.return_value = FakeLoss(1)
         engine.snapshot.return_value = {"state": 1}
         engine.model.save_pretrained.side_effect = (
             lambda dest, **opts: (Path(dest) / ADAPTER).write_bytes(b"mock"))
@@ -144,22 +215,36 @@ class TrainingContractTests(TestCase):
         with TemporaryDirectory() as tmp, patch.dict("sys.modules", {"torch": torch}), patch(
                 "ts12.refiner_model.encode", return_value=None), patch(
                 "ts12.refiner_model.explore", side_effect=[
-                    [BAD, GOOD], InterruptedError(), [GOOD, BAD], [GOOD, BAD]
+                    [GOOD, BAD], [BAD, GOOD], [GOOD, BAD],
+                    [GOOD, BAD], InterruptedError(),
+                    [GOOD, BAD], [BAD, GOOD], [BAD, GOOD],
                 ]) as sample:
             root = Path(tmp)
             with self.assertRaises(InterruptedError):
-                train(engine, root, [ROW])
-            self.assertEqual(read(root / "generator/resume.pt")["step"], 2)
+                train(engine, root, rows)
+            checkpoint = read(root / "generator/resume.pt")
+            self.assertEqual(checkpoint["step"], 3)
+            self.assertEqual(len(checkpoint["exploration"]), 1)
+            self.assertEqual(backward, [1.] * 14 + [3.])
+            self.assertEqual(torch.optim.AdamW.return_value.step.call_count, 15)
             self.assertEqual(engine.restore.call_args_list[1].args, ())
-            self.assertEqual(read(root / "critic/training.json")["optimizer_steps"], 6)
-            train(engine, root, [ROW])
-            self.assertEqual(read(root / "generator/training.json")["optimizer_steps"], 4)
-            self.assertEqual(len(read(root / "generator/exploration.json")), 3)
-            self.assertEqual(sample.call_count, 4)
-            self.assertEqual(engine.loss.call_count, 10)
+            self.assertEqual(read(root / "critic/training.json")["optimizer_steps"], 12)
+            train(engine, root, rows)
+            meta = read(root / "generator/training.json")
+            self.assertEqual((meta["optimizer_steps"], meta["loss_terms"], meta["mean_nll"]),
+                             (4, 8, 1.))
+            traces = read(root / "generator/exploration.json")
+            self.assertEqual([r["id"] for r in traces], ["mock1", "mock2"])
+            self.assertEqual([len(r["turns"]) for r in traces], [3, 3])
+            self.assertEqual(sample.call_count, 8)
+            self.assertEqual(sample.call_args_list[3].args[1], draft_prompt(second["case"]))
+            self.assertEqual(sample.call_args_list[3], sample.call_args_list[5])
+            self.assertEqual(sample.call_args_list[4], sample.call_args_list[6])
+            self.assertEqual(backward, [1.] * 14 + [3., 3.])
             self.assertEqual(engine.restore.call_args.args, ({"state": 1},))
-            train(engine, root, [ROW])
-            self.assertEqual(engine.loss.call_count, 10)
+            train(engine, root, rows)
+            self.assertEqual(torch.optim.AdamW.return_value.step.call_count, 16)
+            self.assertEqual(torch.nn.utils.clip_grad_norm_.call_count, 16)
 
 
 class EvaluationTests(TestCase):

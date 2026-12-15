@@ -4,8 +4,10 @@ import random
 from pathlib import Path
 
 from .api import PILOT, PROJECT, read
-from .refiner import draft_prompt
-from .refiner_data import critic_pairs, digest, learning_pair, save, split_ids, warmup_pair
+from .refiner import draft_prompt, revision_prompt
+from .refiner_data import critic_pairs, digest, oracle_turn, save, split_ids, warmup_pair
+from core import compact
+from protocol import reference
 
 ROLES = ("critic", "generator")
 ADAPTER = "adapter_model.safetensors"
@@ -21,7 +23,8 @@ def configuration():
                ("refiner.py", "refiner_data.py", "refiner_model.py", "refiner_job.py")]
     sources += [PROJECT / name for name in
                 ("engine.py", "journal.py", "common.py", "core.py", "protocol.py")]
-    return dict(**settings, samples=2, top_p=0.5, rounds=3, max_revisions=1,
+    return dict(**settings, samples=2, top_p=0.5, turns=3, max_revisions=1,
+                feedback_format="zh-text", candidate_selection="official-last-tie",
                 ids=split_ids(), code={p.name: digest(p) for p in sources})
 
 
@@ -84,12 +87,12 @@ def encode(engine, chat, target):
     return prefix + suffix, len(suffix)
 
 
-def explore(engine, case, seed):
+def explore(engine, chat, seed):
     """Nucleus sampling one candidate at a time, keeping peak GPU memory bounded."""
     import torch
     from engine import prompt_ids
     cfg, tok = engine.config, engine.tok
-    ids = prompt_ids(tok, draft_prompt(case))
+    ids = prompt_ids(tok, chat)
     if len(ids) + cfg["new_tokens"] > cfg["max_length"]:
         raise ValueError("探索输入超出上下文")
     torch.manual_seed(seed)
@@ -116,7 +119,43 @@ def plan_for(role, rows, cfg):
         random.Random(cfg["seed"]).shuffle(pairs)
         return [("critic", pair) for pair in pairs]
     warmup = [("warmup", warmup_pair(row)) for row in rows]
-    return warmup + [("explore", row) for _ in range(cfg["rounds"]) for row in rows]
+    return warmup + [("interaction", row) for row in rows]
+
+
+def interaction_loss(engine, row, step):
+    """One trajectory, with a single supervised loss sum and no optimizer steps."""
+    cfg = engine.config
+    gold = reference(row, True)
+    target = compact(gold)
+    chat = draft_prompt(row["case"])
+    turns = []
+    losses = []
+    for turn in range(1, cfg["turns"] + 1):
+        # Supervise and sample from the SAME input. Sampling never sees the suffix.
+        engine.model.train()
+        losses.append(engine.loss(encode(engine, chat, target)))
+        seed = cfg["seed"] + (step - 1) * cfg["turns"] + turn
+        candidates = explore(engine, chat, seed)
+        if len(candidates) != cfg["samples"]:
+            raise ValueError("探索候选数量与训练配置不一致")
+        record = oracle_turn(gold, candidates)
+        turns.append(dict(turn=turn, seed=seed, **record))
+        # Reset to the original case plus the immediately preceding answer and hint.
+        # Even No hint continues during training. The last hint is logged only.
+        if turn < cfg["turns"]:
+            chat = revision_prompt(row["case"], candidates[record["selected"]], record["feedback"])
+    engine.model.train()
+    return sum(losses), dict(id=row["id"], turns=turns)
+
+
+def check_progress(plan, start, exploration, cfg):
+    """Resume only at a completed optimizer step, never in the middle of a case."""
+    completed = [item["id"] for phase, item in plan[:start] if phase == "interaction"]
+    if not 0 <= start <= len(plan) or [entry["id"] for entry in exploration] != completed:
+        raise ValueError("中断点步数或交互题目顺序异常")
+    for entry in exploration:
+        if [t["turn"] for t in entry["turns"]] != list(range(1, cfg["turns"] + 1)):
+            raise ValueError("中断点包含不完整的交互回合")
 
 
 def fit_role(engine, out, role, rows):
@@ -139,39 +178,39 @@ def fit_role(engine, out, role, rows):
         if state["config"] != cfg or state["role"] != role:
             raise ValueError(f"{role} 中断点不属于当前实验")
         start, total_loss, exploration = state["step"], state["loss"], state["exploration"]
-        if not 0 <= start <= len(plan) or len(exploration) != sum(
-                phase == "explore" for phase, _ in plan[:start]):
-            raise ValueError("中断点步数异常")
+        check_progress(plan, start, exploration, cfg)
         engine.restore(state["adapter"])
         optimizer.load_state_dict(state["optimizer"])
+    loss_terms = start + len(exploration) * (cfg["turns"] - 1)
     print(f"{role} 从 {start}/{len(plan)} 开始", flush=True)
     for step, (phase, item) in enumerate(plan[start:], start + 1):
         optimizer.zero_grad(set_to_none=True)
-        if phase == "explore":
-            seed = cfg["seed"] + step
-            candidates = explore(engine, item["case"], seed)
-            chat, target, record = learning_pair(item, candidates, random.Random(seed))
+        if phase == "interaction":
+            loss, record = interaction_loss(engine, item, step)
             exploration.append(record)
+            loss_terms += cfg["turns"]
         else:
             chat, target = item
-        engine.model.train()
-        loss = engine.loss(encode(engine, chat, target))
+            engine.model.train()
+            loss = engine.loss(encode(engine, chat, target))
+            loss_terms += 1
         loss.backward()
         torch.nn.utils.clip_grad_norm_(params, 1.0, error_if_nonfinite=True)
         optimizer.step()
         total_loss += loss.item()
-        if phase == "explore" or step % cfg["save_every"] == 0 or step == len(plan):
+        if (phase == "interaction" or step % cfg["save_every"] == 0 or step == len(plan)
+                or (phase == "warmup" and step == len(rows))):
             tmp = folder / "resume.tmp"
             torch.save(dict(config=cfg, role=role, adapter=engine.snapshot(),
                             optimizer=optimizer.state_dict(), step=step,
                             loss=total_loss, exploration=exploration), tmp)
             os.replace(tmp, checkpoint)
-            print(f"{role} {phase} {step}/{len(plan)} mean_nll={total_loss / step:.5f}", flush=True)
+            print(f"{role} {phase} {step}/{len(plan)} mean_nll={total_loss / loss_terms:.5f}", flush=True)
     engine.model.save_pretrained(str(folder), safe_serialization=True, save_embedding_layers=False)
     if exploration:
         save(folder / "exploration.json", exploration)
     save(folder / "training.json", dict(role=role, optimizer_steps=len(plan),
-         train_ids=[r["id"] for r in rows], mean_nll=total_loss / len(plan),
+         train_ids=[r["id"] for r in rows], mean_nll=total_loss / loss_terms, loss_terms=loss_terms,
          trainable_parameters=sum(p.numel() for p in params), sha256=digest(folder / ADAPTER)))
 
 

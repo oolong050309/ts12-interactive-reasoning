@@ -4,8 +4,6 @@ from common import conversation
 from core import compact
 
 NO_HINT = "No hint"
-FIELDS = ("minutes", "refs", "check", "top", "format")
-ERRORS = ("missing", "extra", "replace", "invalid")
 STOPS = {
     "no_hint": "评价器未再指出问题，仍需依据材料判断正确性",
     "limit": "已达修订上限，评价器仍有异议",
@@ -30,10 +28,10 @@ def critic_prompt(case, draft):
             "对照最新编号材料检查草稿的分钟数 minutes 和引用 refs，缺失填 null，零和缺失不同。"
             "check 为最大和次大分钟数（可相等），缺项时为 [null,缺项类别编号...]。"
             "top 为所有并列最大正数类别编号，缺项或全零则为空。编号升序，从1开始。"
-            "只报告首个错误，不给答案。无误仅输出 No hint。有误仅输出 JSON "
-            '{"field":"字段","position":位置,"error":"类型"}。'
-            "字段为 minutes、refs、check、top 或 format。前两者位置为类别编号1到5，其余为 null。"
-            "类型为 missing（缺失）、extra（多余）、replace（值错误）或 invalid（格式错误）。"
+            "无误仅输出 No hint。有误只用一句简短的中文指出首个错误及需要核对的内容。"
+            "按分钟数、材料编号、比较依据、首位类别的顺序检查。涉及分钟数或引用时指明类别名称。"
+            "例如“前序飞机晚到的材料编号有误，请核对最新的正式记录。”"
+            "不要给出正确数值或结论，不要输出 JSON、代码或完整答案。"
         )},
         {"role": "user", "content": evidence + "\n待评价草稿：\n" + draft},
     ]
@@ -41,24 +39,23 @@ def critic_prompt(case, draft):
 
 def revision_prompt(case, draft, feedback, *, human=False):
     label = "人工反馈" if human else "评价器反馈"
+    request = "根据最新材料复核所指的中间步骤，保留正确部分，更新后续比较和结论，重新输出完整JSON。"
+    if not human and feedback == NO_HINT:
+        request = "评价器没有发现问题，请保留正确结果并输出完整JSON。"
     return draft_prompt(case) + [
         {"role": "assistant", "content": draft},
-        {"role": "user", "content": label + "：" + feedback +
-         "\n根据最新材料复核所指的中间步骤，保留正确部分，更新后续比较和结论，重新输出完整JSON。"},
+        {"role": "user", "content": label + "：" + feedback + "\n" + request},
     ]
 
 
 def valid_hint(text):
-    """Parse the critic's wire format only. No business rules or evidence matching."""
-    obj = checked_parse(text)
-    if obj is None or set(obj) != {"field", "position", "error"}:
+    """Accept short Chinese feedback, without interpreting or grading the diagnosis."""
+    if not isinstance(text, str):
         return False
-    name, pos = obj["field"], obj["position"]
-    if name not in FIELDS or obj["error"] not in ERRORS:
-        return False
-    if name in ("minutes", "refs"):
-        return type(pos) is int and 1 <= pos <= 5
-    return pos is None
+    message = text.strip()
+    return (0 < len(message) <= 256 and NO_HINT.casefold() not in message.casefold()
+            and not any(c in message for c in "{}[]`<>\r\n")
+            and any("\u4e00" <= c <= "\u9fff" for c in message))
 
 
 def check_limit(limit):
