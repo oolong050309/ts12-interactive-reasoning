@@ -1,4 +1,4 @@
-"""Bundle the browser UI with a source record and the measured V2 review, without a model."""
+"""Bundle the browser UI with a source record and the measured review, without a model."""
 import argparse
 import json
 from pathlib import Path

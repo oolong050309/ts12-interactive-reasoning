@@ -45,7 +45,7 @@ def _issues(target, draft):
     errors = {}
     for field in _NAMES:
         if field not in obj:
-            # A missing comparison or conclusion was a field-level omission in v1.
+            # A missing comparison or conclusion counts as a field-level omission.
             errors[field, 0] = "有缺项"
             continue
         values, expected = obj[field], target[field]

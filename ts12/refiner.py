@@ -87,7 +87,7 @@ def refine(case, generate, max_revisions=1, *, previous=None, human=None, human_
             else revision_prompt(case, previous, human, human=True))
     if initial_draft is not None and (previous is not None or not isinstance(initial_draft, str)
                                       or not initial_draft.strip()):
-        raise ValueError("固定首答只用于非人工对照评估")
+        raise ValueError("评估时的固定首答必须是非空文本，且不能与人工修订同时使用")
     raw = first = call("generator", chat) if initial_draft is None else initial_draft
     if human is not None:
         case = dict(case, feedback=human)

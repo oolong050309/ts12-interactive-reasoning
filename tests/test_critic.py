@@ -1,4 +1,4 @@
-"""Regression tests for a training-only archive and the fixed-initial-answer comparison."""
+"""Training data isolation, fixed first drafts, evaluation and recovery."""
 import json
 from contextlib import nullcontext
 from pathlib import Path
@@ -7,7 +7,9 @@ from unittest import TestCase
 from unittest.mock import Mock, patch
 
 from ts12.api import read
-from ts12.baseline import DEFAULT_BASELINE, TRACES, baseline_traces, check_generator, reuse_generator
+from ts12.baseline import (
+    DEFAULT_BASELINE, check_generator, draft_digest, evaluation_traces, initial_drafts, reuse_generator,
+)
 from ts12.feedback import oracle
 from ts12.refiner import NO_HINT, refine
 from ts12.refiner_data import load_split, save, supervision, training_archive
@@ -61,13 +63,13 @@ class DatasetTests(TestCase):
             with patch("ts12.refiner_data.TRAIN_ARCHIVE", bad), self.assertRaises(ValueError):
                 configuration()
 
-    def test_baseline_measurement_and_weight_integrity(self):
-        traces = baseline_traces(DEFAULT_BASELINE)
+    def test_measurement_and_weight_integrity(self):
+        traces = evaluation_traces(DEFAULT_BASELINE)
         metrics, _ = score(load_split("test"), traces)
         critic = metrics["critic"]
         self.assertEqual((metrics["first"], metrics["final"]), (11, 11))
         self.assertEqual((critic["location_micro"]["tp"], critic["location_micro"]["fn"]), (0, 48))
-        self.assertEqual((critic["format_false_positives"], critic["issue_exact"]), (8, 4))
+        self.assertEqual((critic["format_false_positives"], critic["issue_exact"]), (0, 7))
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             reuse_generator(DEFAULT_BASELINE, root)
@@ -75,13 +77,13 @@ class DatasetTests(TestCase):
             (root / "generator" / ADAPTER).write_bytes(b"other")
             with self.assertRaises(ValueError):
                 reuse_generator(DEFAULT_BASELINE, root)
-            (root / "v1-traces.jsonl").write_bytes(b"other")
+            (root / "traces.jsonl").write_bytes(b"other")
             with self.assertRaises(ValueError):
-                baseline_traces(root)
+                evaluation_traces(root)
 
 
-class ComparisonTests(TestCase):
-    def test_fixed_answer_no_fake_first_call_or_old_feedback(self):
+class EvaluationTests(TestCase):
+    def test_fixed_answer_begins_with_the_critic(self):
         initial = compact(dict(EXAMPLE_TARGET, check=[2, 1], top=[]))
         message = oracle(EXAMPLE_TARGET, initial)
         gen = Mock(side_effect=[message, compact(EXAMPLE_TARGET), NO_HINT])
@@ -96,11 +98,13 @@ class ComparisonTests(TestCase):
         with self.assertRaises(ValueError):
             refine(case, gen, initial_draft=initial, previous=initial, human="复核")
 
-    def test_fixed_journal_and_comparison(self):
-        fixed, rows = baseline_traces(DEFAULT_BASELINE), load_split("test")
+    def test_fixed_drafts_and_resumable_evaluation(self):
+        fixed, rows = initial_drafts(DEFAULT_BASELINE), load_split("test")
         cfg = configuration(frozen_generator=True)
-        for old in fixed:
-            old["steps"][0]["feedback"] = "OLD_SECRET"
+        self.assertEqual(len(fixed), 21)
+        self.assertTrue(all(set(t) == {"id", "first_raw"} for t in fixed))
+        for draft in fixed:
+            draft["steps"] = [{"feedback": "NEVER_FORWARD"}]
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             save(root / "config.json", cfg)
@@ -116,12 +120,16 @@ class ComparisonTests(TestCase):
                     evaluate(Mock(config=cfg), root, rows)
                 with self.assertRaises(ValueError):
                     evaluate(Mock(config=cfg), root, rows, fixed=fixed[::-1])
+                with self.assertRaises(ValueError):
+                    changed = [dict(fixed[0], first_raw="changed"), *fixed[1:]]
+                    evaluate(Mock(config=cfg), root, rows, fixed=changed)
             self.assertEqual(gen.call_count, 21)
             self.assertTrue(all(c.args[0] == "critic" for c in gen.call_args_list))
-            self.assertNotIn("OLD_SECRET", str(gen.call_args_list))
-            self.assertEqual(read(root / "evaluation.json")["initial_source"], TRACES)
-            comparison = read(root / "comparison.json")
-            self.assertEqual(comparison["hour203"]["first"], comparison["critic_v2"]["first"])
+            self.assertNotIn("NEVER_FORWARD", str(gen.call_args_list))
+            self.assertEqual(read(root / "evaluation.json")["initial_source"], draft_digest(fixed))
+            self.assertEqual(read(root / "metrics.json")["n"], 21)
+            self.assertEqual({p.name for p in root.iterdir() if p.is_file()},
+                             {"evaluation.json", "config.json", "cases.csv", "metrics.json", "traces.jsonl"})
             with patch("sys.argv", ["job", "evaluate", "--out", str(root), "--model-dir", "model"]), \
                     patch("ts12.refiner_job.exclusive", return_value=nullcontext()), \
                     patch("ts12.refiner_job.check_model_dir", return_value=root.parent / "model"), \
@@ -129,7 +137,7 @@ class ComparisonTests(TestCase):
                     patch("ts12.refiner_job.new_engine"), patch("ts12.refiner_job.train") as fit:
                 main()
                 fit.assert_not_called()
-                self.assertEqual(run_eval.call_args.kwargs["fixed"], baseline_traces(DEFAULT_BASELINE))
+                self.assertEqual(run_eval.call_args.kwargs["fixed"], initial_drafts(DEFAULT_BASELINE))
 
     def test_resume_keeps_best_validation_weights(self):
         rows, valid = load_split("train")[-1:], load_split("valid")[:1]

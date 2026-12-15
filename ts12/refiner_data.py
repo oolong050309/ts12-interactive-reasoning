@@ -1,4 +1,4 @@
-"""Frozen hour-203 split and training-only REFINER supervision."""
+"""Fixed data split and training-only REFINER supervision."""
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -11,7 +11,7 @@ from .common import read_jsonl, reference
 from .core import compact
 
 MANIFEST_SHA256 = "295b28c6d34d002e5d412bef7be664ea827a7c04d777f9d5097a694913704854"
-TRAIN_ARCHIVE = DATA / "hour203_train.json"
+TRAIN_ARCHIVE = DATA / "generator_drafts.json"
 ARCHIVE_HASH = "4bd9faa89184b8a7266b0888351402b501b887d60f1ed82001fd3ee676561390"
 
 

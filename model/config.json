@@ -268,7 +268,7 @@
   "max_revisions": 1,
   "new_tokens": 165,
   "precision": "int8",
-  "profile": "ts12-critic-v2",
+  "profile": "ts12-critic",
   "rank": 8,
   "samples": 2,
   "save_every": 20,

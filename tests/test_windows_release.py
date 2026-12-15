@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 
 from examples.export_preview import preview_html
 from ts12.api import Algorithm, read, SAMPLE_ID
-from ts12.baseline import TRACES, baseline_traces, check_generator
+from ts12.baseline import check_generator, draft_digest, evaluation_traces, initial_drafts
 from ts12.refiner_data import digest, load_split, manifest, save
 from ts12.refiner_job import inspect_supervision, score, write_results
 from ts12.refiner_model import ADAPTER, configuration, validated_configuration
@@ -16,7 +16,7 @@ from ts12.scenarios import cases
 from windows_refiner import experiment_dir
 
 ROOT = Path(__file__).resolve().parents[1]
-BUNDLE = ROOT / "baseline/critic-v2"
+BUNDLE = ROOT / "model"
 
 
 class WindowsReleaseTests(TestCase):
@@ -26,8 +26,8 @@ class WindowsReleaseTests(TestCase):
     def test_only_serving_can_fall_back_to_published_weights(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            out = root / "repro/critic-v2"
-            self.assertEqual(experiment_dir(root, "serve-critic"), root / "baseline/critic-v2")
+            out = root / "repro/critic"
+            self.assertEqual(experiment_dir(root, "serve-critic"), root / "model")
             for action in ("critic", "evaluate-critic"):
                 self.assertEqual(experiment_dir(root, action), out)
             self.assertEqual(experiment_dir(root, "serve"), root / "repro/refiner")
@@ -41,7 +41,7 @@ class WindowsReleaseTests(TestCase):
         self.assertEqual(dict(trained, code=cfg["code"], data_sha256=cfg["data_sha256"]), cfg)
         manifest = read(BUNDLE / "evaluation.json")
         self.assertEqual(manifest["config"], digest(BUNDLE / "config.json"))
-        self.assertEqual(manifest["initial_source"], TRACES)
+        self.assertEqual(manifest["initial_source"], draft_digest(initial_drafts(BUNDLE)))
         check_generator(BUNDLE)
         for role in ("critic", "generator"):
             folder = BUNDLE / role
@@ -113,29 +113,23 @@ class WindowsReleaseTests(TestCase):
         self.assertEqual(len(history), cfg["validation_checks"])
         self.assertEqual(training["selected_step"], min(history, key=lambda v: v["nll"])["step"])
 
-    def test_rescore_same_first_drafts_and_verify_both_reports(self):
+    def test_recompute_published_scores(self):
         rows = load_split("test")
-        previous = baseline_traces(BUNDLE)
-        traces = [json.loads(line) for line in
-                  (BUNDLE / "traces.jsonl").read_text(encoding="utf-8").splitlines()]
+        traces = evaluation_traces(BUNDLE)
         self.assertEqual(len(traces), 21)
-        self.assertEqual([(t["id"], t["first_raw"]) for t in previous],
-                         [(t["id"], t["first_raw"]) for t in traces])
-        old, _ = score(rows, previous)
         current, cases = score(rows, traces)
-        keys = ("first", "final", "fixed", "broken", "first_all", "final_all", "critic")
-        expected = {label: {k: result[k] for k in keys}
-                    for label, result in (("hour203", old), ("critic_v2", current))}
-        self.assertEqual(read(BUNDLE / "comparison.json"), expected)
         self.assertEqual(read(BUNDLE / "metrics.json"), current)
         with TemporaryDirectory() as tmp:
             write_results(Path(tmp), current, cases)
             self.assertEqual((Path(tmp) / "cases.csv").read_bytes(), (BUNDLE / "cases.csv").read_bytes())
-        with (ROOT / "docs/comparison.csv").open(encoding="utf-8-sig", newline="") as f:
-            table = list(csv.DictReader(f))
-        html = (ROOT / "docs/comparison.html").read_text(encoding="utf-8")
-        self.assertEqual([r["题号"] for r in table], [t["id"] for t in traces])
-        for row, trace in zip(table, traces):
-            self.assertIn(trace["id"], html)
-            self.assertEqual(row["共同首答（等于V1最终）"], trace["first_raw"])
-            self.assertEqual(row["V2最终"], trace["raw"])
+
+    def test_audit_exports_only_current_results(self):
+        from ts12.refiner_job import main
+        with TemporaryDirectory() as tmp, patch("builtins.print"), patch(
+                "sys.argv", ["job", "audit", "--out", tmp]):
+            main()
+            root = Path(tmp)
+            self.assertEqual({p.name for p in root.iterdir()},
+                             {"supervision.json", "metrics.json", "cases.csv"})
+            self.assertEqual(read(root / "metrics.json"), read(BUNDLE / "metrics.json"))
+            self.assertEqual((root / "cases.csv").read_bytes(), (BUNDLE / "cases.csv").read_bytes())

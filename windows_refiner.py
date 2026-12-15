@@ -14,12 +14,14 @@ def local(path):
 
 
 def experiment_dir(root, action):
-    experiment = {"critic": "critic-v2", "serve-critic": "critic-v2", "evaluate-critic": "critic-v2",
-                  "audit": "audit-v2"}.get(action, "refiner")
+    if action in ("critic", "serve-critic", "evaluate-critic"):
+        experiment = "critic"
+    else:
+        experiment = "audit" if action == "audit" else "refiner"
     out = root / "repro" / experiment
     # Never switch a partial or failed local run to another pair of weights.
     if action == "serve-critic" and not out.exists():
-        return root / "baseline" / "critic-v2"
+        return root / "model"
     return out
 
 
@@ -32,7 +34,7 @@ def main():
     local(sys.executable)
     local(sys.base_prefix)
     local(root / "data")
-    local(root / "baseline/critic-v2")
+    local(root / "model")
     stage = root.parent
     model = local(stage / "Qwen2.5-7B-Instruct")
     out = local(experiment_dir(root, action))
@@ -64,7 +66,7 @@ def main():
         command = "evaluate" if action == "evaluate-critic" else action
         args += ["ts12.refiner_job", command, "--out", str(out)]
         if action in ("audit", "critic", "evaluate-critic"):
-            args += ["--baseline", str(local(root / "baseline/critic-v2"))]
+            args += ["--baseline", str(local(root / "model"))]
     if action != "audit":
         args += ["--model-dir", str(model)]
     print("TS12", action, "\nBase:", model, "\nOutput:", out, flush=True)

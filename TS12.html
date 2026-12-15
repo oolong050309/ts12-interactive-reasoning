@@ -300,12 +300,16 @@ function storageNotice() {
   $('notice').hidden=false;
 }
 
-// The standalone preview embeds only two archived responses. Hosted pages use the API.
-const preview = {"health": {"status": "ready", "backend": "replay", "model": "Qwen/Qwen2.5-7B-Instruct", "adapter": "critic-v2", "live": false}, "example": {"messages": ["请分析2019年12月 YX航司在COS机场的航班延误情况，哪类原因累计延误时间最长？\n前序航班飞机晚到累计延误1045分钟。\n初表登记的空域系统为102分钟。\n归入恶劣天气因素项的时间为12分钟。\n归入航空公司运营因素项的时间为117分钟。\n月报将0分钟记在安保项下。", "刚收到一条正式订正：空域系统最终核准为85分钟。请根据正式订正记录更新。"]}, "turns": [{"reply": "原月报列出的首位延误原因是前序飞机晚到。\n\n航司运营 117 分钟，极端天气 12 分钟，空域系统 102 分钟，安保 0 分钟，前序飞机晚到 1045 分钟。", "raw": "{\"minutes\":[117,12,102,0,1045],\"refs\":[4,3,2,5,1],\"top\":[5]}", "prediction": {"minutes": [117, 12, 102, 0, 1045], "refs": [4, 3, 2, 5, 1], "top": [5]}, "turn": 1, "backend": "replay", "live": false, "model": "Qwen/Qwen2.5-7B-Instruct", "adapter": "critic-v2", "example_stage": "record"}, {"reply": "模型列出的首位延误原因是前序飞机晚到。\n\n航司运营 117 分钟，极端天气 12 分钟，空域系统 85 分钟，安保 0 分钟，前序飞机晚到 1045 分钟。", "raw": "{\"minutes\":[117,12,85,0,1045],\"refs\":[4,3,6,5,1],\"check\":[1045,117],\"top\":[5]}", "prediction": {"minutes": [117, 12, 85, 0, 1045], "refs": [4, 3, 6, 5, 1], "check": [1045, 117], "top": [5]}, "turn": 2, "backend": "replay", "live": false, "model": "Qwen/Qwen2.5-7B-Instruct", "adapter": "critic-v2", "example_stage": "review", "refinement": {"first_raw": "{\"minutes\":[117,12,85,0,1045],\"refs\":[4,3,6,5,1],\"check\":[1045,117],\"top\":[5]}", "raw": "{\"minutes\":[117,12,85,0,1045],\"refs\":[4,3,6,5,1],\"check\":[1045,117],\"top\":[5]}", "stop": "no_hint", "steps": [{"draft": "{\"minutes\":[117,12,85,0,1045],\"refs\":[4,3,6,5,1],\"check\":[1045,117],\"top\":[5]}", "feedback": "No hint"}], "revisions": 0, "human_feedback": null}}]};
+// The standalone preview embeds the original record and its measured review. Hosted pages use the API.
+const preview = {"health": {"status": "ready", "backend": "replay", "model": "Qwen/Qwen2.5-7B-Instruct", "adapter": "critic", "live": false}, "example": {"messages": ["请分析2019年12月 YX航司在COS机场的航班延误情况，哪类原因累计延误时间最长？\n前序航班飞机晚到累计延误1045分钟。\n初表登记的空域系统为102分钟。\n归入恶劣天气因素项的时间为12分钟。\n归入航空公司运营因素项的时间为117分钟。\n月报将0分钟记在安保项下。", "刚收到一条正式订正：空域系统最终核准为85分钟。请根据正式订正记录更新。"]}, "turns": [{"reply": "原月报列出的首位延误原因是前序飞机晚到。\n\n航司运营 117 分钟，极端天气 12 分钟，空域系统 102 分钟，安保 0 分钟，前序飞机晚到 1045 分钟。", "raw": "{\"minutes\":[117,12,102,0,1045],\"refs\":[4,3,2,5,1],\"top\":[5]}", "prediction": {"minutes": [117, 12, 102, 0, 1045], "refs": [4, 3, 2, 5, 1], "top": [5]}, "turn": 1, "backend": "replay", "live": false, "model": "Qwen/Qwen2.5-7B-Instruct", "adapter": "critic", "example_stage": "record"}, {"reply": "模型列出的首位延误原因是前序飞机晚到。\n\n航司运营 117 分钟，极端天气 12 分钟，空域系统 85 分钟，安保 0 分钟，前序飞机晚到 1045 分钟。", "raw": "{\"minutes\":[117,12,85,0,1045],\"refs\":[4,3,6,5,1],\"check\":[1045,117],\"top\":[5]}", "prediction": {"minutes": [117, 12, 85, 0, 1045], "refs": [4, 3, 6, 5, 1], "check": [1045, 117], "top": [5]}, "turn": 2, "backend": "replay", "live": false, "model": "Qwen/Qwen2.5-7B-Instruct", "adapter": "critic", "example_stage": "review", "refinement": {"first_raw": "{\"minutes\":[117,12,85,0,1045],\"refs\":[4,3,6,5,1],\"check\":[1045,117],\"top\":[5]}", "raw": "{\"minutes\":[117,12,85,0,1045],\"refs\":[4,3,6,5,1],\"check\":[1045,117],\"top\":[5]}", "stop": "no_hint", "steps": [{"draft": "{\"minutes\":[117,12,85,0,1045],\"refs\":[4,3,6,5,1],\"check\":[1045,117],\"top\":[5]}", "feedback": "No hint"}], "revisions": 0, "human_feedback": null}}]};
 const prefix='ts12.dialog.v1.';
 const threads=new Map(), promptBox=$('prompt');
 let db, service, samples=[], current=null, controller=null, editing=null, key='', last='';
-const scope=info=>JSON.stringify([info.backend,info.model,info.adapter]);
+function scope(info) {
+  // Keep saved examples available when the same adapter gets a shorter label.
+  const adapter=info.backend==='replay' && info.adapter?.startsWith('critic-')?'critic':info.adapter;
+  return JSON.stringify([info.backend,info.model,adapter]);
+}
 const replay=()=>service?.backend==='replay';
 const count=()=>current?.turns.length || 0;
 const locked=()=>!!current && (!service || scope(current)!==key);
@@ -615,8 +619,8 @@ function analysisDetails(parent,result,prior) {
   const data=result.prediction, trace=result.refinement;
   if (hasMinutes(data)) {
     const header=result.example_stage==='record'?'原月报 · 分钟数与依据':
-      result.example_stage==='review'?'中间结果 · 订正前后对照':
-      hasMinutes(prior)?'中间结果 · 对照上次分析':'中间结果 · 分钟数与依据';
+      result.example_stage==='review'?'中间结果 · 订正前后':
+      hasMinutes(prior)?'中间结果 · 本轮变化':'中间结果 · 分钟数与依据';
     const body=panel(parent,header,result.example_stage==='review');
     showNumbers(body,data,prior,result.live);
   }
@@ -650,7 +654,7 @@ async function copyReply(text) {
 function renderTurn(user,number,turn,prior) {
   const box=node('article','turn'), response=node('div','response'), byline=node('div','byline');
   const stage=turn?.result?.example_stage;
-  const author=stage==='record'?'原始记录':stage==='review'?'V2 复核结果':'TS 推理助手';
+  const author=stage==='record'?'原始记录':stage==='review'?'复核结果':'TS 推理助手';
   byline.append(author,node('span','',stage?'第 '+number+' 步':'第 '+number+' 轮'));
   box.append(node('div','user-text',user),response); response.append(byline);
   if (turn) {

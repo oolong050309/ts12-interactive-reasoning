@@ -9,6 +9,5 @@ requirements.txt text eol=lf
 data/*.json text eol=lf
 data/*.jsonl text eol=lf
 data/source/** -text
-baseline/critic-v2/** -text
+model/** -text
 docs/openapi.json text eol=lf
-docs/comparison.csv text eol=crlf

@@ -59,12 +59,12 @@ chat = obj(dict(
     human_only={"type":"boolean", "default":False,
                 "description":"仅 REFINER 的后续对话可设为 true，按用户意见修订一次并跳过自动评价。"},
 ), ["message"])
-stage = dict(type="string", enum=["record", "review"], description="数据示例的原始记录或 V2 实测复核。")
+stage = dict(type="string", enum=["record", "review"], description="数据示例的原始记录或实测复核。")
 chat_output = obj(dict(
     **meta,
     turn=dict(n, minimum=1, maximum=128, description="本轮序号，等于历史轮数加一。"),
     reply=dict(text(16384), description="向用户展示的中文回复。"),
-    raw=dict(text(16384), description="当前原文。示例第一步为题目提供的原始记录，第二步是 V2 实测结果。"),
+    raw=dict(text(16384), description="当前原文。示例第一步为题目提供的原始记录，第二步是模型实测结果。"),
     example_stage=stage, prediction=prediction, audit=ref("Audit"), refinement=ref("Refinement"),
 ), [*meta,"turn","reply","raw","prediction"])
 schemas={
@@ -90,7 +90,7 @@ schemas={
 spec={"openapi":"3.0.3","info":{"title":"TS12 · 基于思维链的 TS 推理微调与多轮纠错","version":"1.4.0",
       "description":"支持航班延误分析、自然语言多轮对话与结构化复核。REFINER 返回生成、评价与修订记录，audit.answer 固定为空。"},
       "servers":[{"url":"http://127.0.0.1:8765","description":"数据示例、生成器或双角色 REFINER"},
-                 {"url":"http://127.0.0.1:8766","description":"固定生成器与 Learned Critic V2"}],
+                 {"url":"http://127.0.0.1:8766","description":"生成器与评价器"}],
       "paths":{"/health":endpoint("health","查看模型和运行模式","Health"),
                "/v1/chat/example":endpoint("chatExample","获取原月报和正式订正示例","ChatExample",
                    description="依次使用 messages 数组中的两条消息。数据示例仅接受预设消息及对应的历史记录。"),

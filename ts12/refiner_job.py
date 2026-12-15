@@ -8,7 +8,10 @@ from pathlib import Path
 import time
 
 from .api import read
-from .baseline import DEFAULT_BASELINE, TRACES, baseline_traces, check_generator, check_traces, reuse_generator
+from .baseline import (
+    DEFAULT_BASELINE, check_generator, check_traces, draft_digest, evaluation_traces,
+    initial_drafts, reuse_generator,
+)
 from .critic_metrics import critic_metrics
 from .refiner import NO_HINT, refine, valid_hint
 from .refiner_data import data_report, digest, load_split, save, write
@@ -61,13 +64,13 @@ def score(rows, traces):
     return summary, details
 
 
-def write_results(out, metrics, details, prefix=""):
+def write_results(out, metrics, details):
     buf = io.StringIO()
     writer = csv.DictWriter(buf, fieldnames=list(details[0]), lineterminator="\n")
     writer.writeheader()
     writer.writerows(details)
-    write(out / (prefix + "cases.csv"), "\ufeff" + buf.getvalue())
-    save(out / (prefix + "metrics.json"), metrics)
+    write(out / "cases.csv", "\ufeff" + buf.getvalue())
+    save(out / "metrics.json", metrics)
 
 
 def evaluate(engine, out, rows, *, fixed=None):
@@ -84,7 +87,7 @@ def evaluate(engine, out, rows, *, fixed=None):
             raise ValueError("固定首答的编号或顺序与测试清单不一致")
         for task, old in zip(tasks, fixed):
             task["initial_draft"] = old["first_raw"]
-        config["initial_source"] = TRACES
+        config["initial_source"] = draft_digest(fixed)
     bind(out / "evaluation.json", config, existing=logs.exists())
 
     def produce(batch):
@@ -95,13 +98,8 @@ def evaluate(engine, out, rows, *, fixed=None):
 
     traces = recorded(logs, tasks, 1, produce, ["first_raw", "raw", "stop"])
     if fixed is not None and any(t["first_raw"] != old["first_raw"] for t, old in zip(traces, fixed)):
-        raise ValueError("对照实验的首答发生变化")
+        raise ValueError("评估记录与固定首答不一致")
     metrics, details = score(rows, traces)
-    if fixed is not None:
-        original, _ = score(rows, fixed)
-        keys = ("first", "final", "fixed", "broken", "first_all", "final_all", "critic")
-        save(out / "comparison.json", {key: {k: obj[k] for k in keys}
-             for key, obj in (("hour203", original), ("critic_v2", metrics))})
     write_results(out, metrics, details)
     print(f"REFINER 首答 {metrics['first']}/{len(rows)}，最终 {metrics['final']}/{len(rows)}，"
           f"改对 {metrics['fixed']}，改错 {metrics['broken']}，净增 {metrics['net']}", flush=True)
@@ -141,7 +139,7 @@ def main():
     args = parser.parse_args()
     if args.action not in ("check", "audit") and not args.model_dir:
         parser.error("训练和评估需要 --model-dir")
-    default = {"critic": "critic-v2", "audit": "audit-v2"}.get(args.action, "refiner")
+    default = {"critic": "critic", "audit": "audit"}.get(args.action, "refiner")
     out = (args.out or Path("repro", default)).resolve()
     frozen = args.action == "critic"
     if args.action == "evaluate" and (out / "config.json").is_file():
@@ -152,7 +150,7 @@ def main():
         if out == folder or folder in out.parents:
             parser.error("请将 --out 设在基础模型目录以外")
     if out == args.baseline.resolve() or args.baseline.resolve() in out.parents:
-        parser.error("输出目录不能覆盖原实验目录")
+        parser.error("输出目录不能覆盖随附模型目录")
     if args.action in ("check", "audit"):
         report, rows, valid = inspect_supervision(cfg)
         test = load_split("test")
@@ -162,11 +160,11 @@ def main():
         print(json.dumps(report, ensure_ascii=False, indent=2))
         if args.action == "audit":
             check_generator(args.baseline)
-            metrics, details = score(test, baseline_traces(args.baseline))
+            metrics, details = score(test, evaluation_traces(args.baseline))
             out.mkdir(parents=True, exist_ok=True)
-            write_results(out, metrics, details, prefix="hour203_")
+            write_results(out, metrics, details)
             save(out / "supervision.json", report)
-            print(f"V1 对照记录重评分结果已保存到 {out}")
+            print(f"实测记录的复算结果已保存到 {out}")
         print("数据检查通过。未加载模型。")
         return
     with exclusive(out):
@@ -188,7 +186,7 @@ def main():
             train(engine, out, rows, valid)
         if args.action != "train":
             evaluate(engine, out, load_split("test"),
-                     fixed=baseline_traces(args.baseline) if frozen else None)
+                     fixed=initial_drafts(args.baseline) if frozen else None)
         print(f"完成，本次用时 {time.monotonic()-started:.1f} 秒，输出目录 {out}", flush=True)
 
 

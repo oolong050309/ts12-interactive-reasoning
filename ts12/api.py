@@ -16,7 +16,7 @@ from .core import compact
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
-BUNDLE = ROOT / "baseline/critic-v2"
+BUNDLE = ROOT / "model"
 BASE = "Qwen/Qwen2.5-7B-Instruct"
 SAMPLE_ID = "bts-2243-supersede"
 MAX_TURNS = 8
@@ -46,7 +46,7 @@ def example():
 
 
 def sample_result(reviewed):
-    """First show the supplied record, then the real V2 output for the amended case."""
+    """First show the supplied record, then the measured output for the amended case."""
     if not reviewed:
         return compact(sample_case()["previous"]), dict(example_stage="record")
     trace = next(t for t in read_jsonl(BUNDLE / "traces.jsonl") if t["id"] == SAMPLE_ID)
@@ -102,7 +102,7 @@ def replay_generator():
 
 
 def local_generator(model_dir):
-    """Run only the generator shared by the V2 experiment."""
+    """Run the bundled generator without automatic review."""
     from .refiner_model import check_model_dir, load_role, new_engine, validated_configuration
     cfg = validated_configuration(BUNDLE)
     engine = new_engine(check_model_dir(model_dir, cfg), cfg)
@@ -175,7 +175,7 @@ class Algorithm:
             self.adapter = "generator"
             self._generate = local_generator(model_dir)
         else:
-            self.adapter = "critic-v2"
+            self.adapter = "critic"
             self._generate = replay_generator()
         self._sessions = {}
         self._lock = threading.Lock()

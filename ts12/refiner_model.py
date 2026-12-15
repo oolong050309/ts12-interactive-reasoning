@@ -26,7 +26,7 @@ def configuration(*, frozen_generator=False):
                ("refiner.py", "refiner_data.py", "refiner_model.py", "refiner_job.py",
                 "feedback.py", "perturb.py", "critic_metrics.py", "baseline.py",
                 "engine.py", "journal.py", "common.py", "core.py")]
-    return dict(**settings, profile="ts12-critic-v2", samples=2, top_p=0.5, turns=3,
+    return dict(**settings, profile="ts12-critic", samples=2, top_p=0.5, turns=3,
                 max_revisions=1, interaction_cases=34, frozen_generator=frozen_generator,
                 validation_checks=4, clean_copies=2, train_archive_sha256=ARCHIVE_HASH,
                 feedback_format="zh-multi-issue", candidate_selection="official-last-tie",
@@ -36,7 +36,7 @@ def configuration(*, frozen_generator=False):
 def check_model_dir(model_dir, cfg):
     folder = Path(model_dir).resolve(strict=True)
     if digest(folder / "config.json") != cfg["local_config_sha256"]:
-        raise ValueError("本地模型配置与 Qwen2.5-7B-Instruct 实验版本不一致")
+        raise ValueError("本地模型配置与训练所用的 Qwen2.5-7B-Instruct 不一致")
     index = folder / "model.safetensors.index.json"
     shards = set(read(index)["weight_map"].values()) if index.exists() else {"model.safetensors"}
     for name in sorted(shards | {"tokenizer_config.json", "tokenizer.json"}):
@@ -73,7 +73,7 @@ def make_caller(engine, out):
 
 
 def validated_configuration(out):
-    """Require the exact runtime or the one verified repackaging of the V2 run."""
+    """Accept a matching local run or the verified bundled training configuration."""
     path = out / "config.json"
     saved = read(path)
     cfg = configuration(frozen_generator=saved.get("frozen_generator") is True)

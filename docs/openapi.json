@@ -12,7 +12,7 @@
     },
     {
       "url": "http://127.0.0.1:8766",
-      "description": "固定生成器与 Learned Critic V2"
+      "description": "生成器与评价器"
     }
   ],
   "paths": {
@@ -530,7 +530,7 @@
             "minLength": 1,
             "maxLength": 16384,
             "pattern": "\\S",
-            "description": "当前原文。示例第一步为题目提供的原始记录，第二步是 V2 实测结果。"
+            "description": "当前原文。示例第一步为题目提供的原始记录，第二步是模型实测结果。"
           },
           "example_stage": {
             "type": "string",
@@ -538,7 +538,7 @@
               "record",
               "review"
             ],
-            "description": "数据示例的原始记录或 V2 实测复核。"
+            "description": "数据示例的原始记录或实测复核。"
           },
           "prediction": {
             "type": "object",
@@ -934,7 +934,7 @@
               "record",
               "review"
             ],
-            "description": "数据示例的原始记录或 V2 实测复核。"
+            "description": "数据示例的原始记录或实测复核。"
           },
           "session_id": {
             "type": "string"

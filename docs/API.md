@@ -2,11 +2,11 @@
 
 [返回首页](../README.md) · [Windows 环境与推理](REFINER.md) · [OpenAPI 3.0.3](openapi.json)
 
-网页使用 `/v1/chat` 传递对话历史。程序需要按材料编号逐条提交数据时，可以先调用 `/v1/analyze`，再通过 `/v1/review` 增补证据。服务只监听本机，评价器 V2 使用 `8766` 端口，示例、单独的生成器及双角色重训使用 `8765`。
+网页使用 `/v1/chat` 传递对话历史。程序需要按材料编号逐条提交数据时，可以先调用 `/v1/analyze`，再通过 `/v1/review` 增补证据。服务只监听本机，生成器和评价器联用时使用 `8766` 端口，示例、单独的生成器及双角色重训使用 `8765`。
 
 ## 数据示例
 
-数据示例读取实测题 `bts-2243-supersede`。`example_stage=record` 表示第一步，`raw` 是题面提供的原月报记录。`example_stage=review` 表示第二步，`raw` 为 V2 测试记录中的模型答复，`refinement` 为已保存的复核过程。两步均标记 `live=false`。实时服务对新问题重新生成回答。
+数据示例读取实测题 `bts-2243-supersede`。`example_stage=record` 表示第一步，`raw` 是题面提供的原月报记录。`example_stage=review` 表示第二步，`raw` 为实测记录中的模型答复，`refinement` 为已保存的复核过程。两步均标记 `live=false`。实时服务对新问题重新生成回答。
 
 ## 自然语言对话接口
 
@@ -100,7 +100,7 @@ $second | ConvertTo-Json -Depth 10
 
 ### 本地 7B
 
-使用 Windows 版 [REFINER 与评价器 V2](REFINER.md) 时，按训练指南准备基础模型和依赖。在项目根目录启动服务。
+使用 Windows 版 [REFINER 与评价器](REFINER.md) 时，按训练指南准备基础模型和依赖。在项目根目录启动服务。
 
 ```powershell
 .\serve_critic_windows.bat
@@ -108,7 +108,7 @@ $second | ConvertTo-Json -Depth 10
 
 ### 只运行生成器
 
-启动 `serve_chat_windows.bat`，或在已安装依赖的环境中执行下列命令。此模式只加载 [V2 对照所用的生成器](../baseline/critic-v2/generator)，可单独观察生成器对用户意见的响应。
+启动 `serve_chat_windows.bat`，或在已安装依赖的环境中执行下列命令。此模式只加载 [随附的生成器](../model/generator)，可单独观察生成器对用户意见的响应。
 
 ```powershell
 python -B -X utf8 -m ts12.server --backend local --model-dir "..\Qwen2.5-7B-Instruct"

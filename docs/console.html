@@ -300,12 +300,16 @@ function storageNotice() {
   $('notice').hidden=false;
 }
 
-// The standalone preview embeds only two archived responses. Hosted pages use the API.
+// The standalone preview embeds the original record and its measured review. Hosted pages use the API.
 const preview = null;
 const prefix='ts12.dialog.v1.';
 const threads=new Map(), promptBox=$('prompt');
 let db, service, samples=[], current=null, controller=null, editing=null, key='', last='';
-const scope=info=>JSON.stringify([info.backend,info.model,info.adapter]);
+function scope(info) {
+  // Keep saved examples available when the same adapter gets a shorter label.
+  const adapter=info.backend==='replay' && info.adapter?.startsWith('critic-')?'critic':info.adapter;
+  return JSON.stringify([info.backend,info.model,adapter]);
+}
 const replay=()=>service?.backend==='replay';
 const count=()=>current?.turns.length || 0;
 const locked=()=>!!current && (!service || scope(current)!==key);
@@ -615,8 +619,8 @@ function analysisDetails(parent,result,prior) {
   const data=result.prediction, trace=result.refinement;
   if (hasMinutes(data)) {
     const header=result.example_stage==='record'?'原月报 · 分钟数与依据':
-      result.example_stage==='review'?'中间结果 · 订正前后对照':
-      hasMinutes(prior)?'中间结果 · 对照上次分析':'中间结果 · 分钟数与依据';
+      result.example_stage==='review'?'中间结果 · 订正前后':
+      hasMinutes(prior)?'中间结果 · 本轮变化':'中间结果 · 分钟数与依据';
     const body=panel(parent,header,result.example_stage==='review');
     showNumbers(body,data,prior,result.live);
   }
@@ -650,7 +654,7 @@ async function copyReply(text) {
 function renderTurn(user,number,turn,prior) {
   const box=node('article','turn'), response=node('div','response'), byline=node('div','byline');
   const stage=turn?.result?.example_stage;
-  const author=stage==='record'?'原始记录':stage==='review'?'V2 复核结果':'TS 推理助手';
+  const author=stage==='record'?'原始记录':stage==='review'?'复核结果':'TS 推理助手';
   byline.append(author,node('span','',stage?'第 '+number+' 步':'第 '+number+' 轮'));
   box.append(node('div','user-text',user),response); response.append(byline);
   if (turn) {
