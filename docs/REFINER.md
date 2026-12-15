@@ -16,7 +16,7 @@ C:\TS12\
     config.json
     model.safetensors.index.json
     ...
-  ts12-star-reasoning-main\
+  ts12-interactive-reasoning-main\
     TS12.html
     serve_critic_windows.bat
     train_critic_windows.bat

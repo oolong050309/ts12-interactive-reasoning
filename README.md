@@ -2,7 +2,7 @@
 
 TS12 用自然语言分析航班延误月报。用户可以补交材料、订正数字、追问引用，逐轮对照模型给出的分钟数、证据和首位原因。项目研究的问题是，当中间结果有误时，模型能否定位错误，并根据反馈修正结论？
 
-[下载 Windows 版](https://github.com/oolong050309/ts12-star-reasoning/archive/refs/heads/main.zip) · [环境与训练方法](docs/REFINER.md) · [21 题对照表](docs/comparison.csv) · [对话接口](docs/API.md) · [数据来源与复现](delivery/README.md)
+[下载 Windows 版](https://github.com/oolong050309/ts12-interactive-reasoning/archive/refs/heads/main.zip) · [环境与训练方法](docs/REFINER.md) · [21 题对照表](docs/comparison.csv) · [对话接口](docs/API.md) · [数据来源与复现](delivery/README.md)
 
 ## 在 Windows 上打开网页
 
